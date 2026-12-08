@@ -1,0 +1,8 @@
+# Execution Tasks: 002 — Atelier Cu-122 Visual Redesign & GitHub Pages Deployment
+
+- [x] **T1. Design System Foundation:** Authored `DESIGN.md`, rewrote `src/styles/tokens.css` and `src/styles/app.css` for Warm Obsidian & Burnished Copper aesthetic, floating frosted glass HUD, architectural strips, and mobile responsiveness.
+- [x] **T2. 3D Canvas Tone Alignment:** Harmonized `FactoryScene3D.tsx` and `TubeSpecimen3D.tsx` backgrounds/fog with `#0b0b0e` warm obsidian (keeping all 3D geometry/animations/raycasting untouched).
+- [x] **T3. Hero-First Space 01 & Redesigned Navigation:** Refactored `HeaderBar.tsx` and `FactoryLineSpace.tsx` with full-width Hero 3D Canvas, floating glass HUD & playback dock (floating on desktop, stacked cleanly below hero on mobile `<= 640px`), restrained RPM/defect controls, and architectural telemetry/economics strips.
+- [x] **T4. Refined Spaces 02–05 & Overlays:** Polished `TubeCadSpace.tsx`, `SolverSpace.tsx`, `AlloySpace.tsx`, `VerdictSpace.tsx`, `TelemetryCharts.tsx`, `MicrostructureCard.tsx`, `DefenseDrawer.tsx`, `ReferencePopover.tsx`, and `ProcessCompareModal.tsx` to match `DESIGN.md` with zero clutter.
+- [x] **T5. Build, Unit Tests & Desktop + Mobile Browser Verification:** Ran `npm test` (7/7 pass) and `npm run build` (single-file `dist/index.html` & `docs/index.html`), fixed mobile dock stacking & SVG label alignment after Desktop/Mobile QA audit.
+- [x] **T6. GitHub Repository Creation, Push & Live GitHub Pages Verification:** Created public repo `chgffgt5-svg/me315-hcc-copper-twin`, pushing code + `docs/index.html`, enabling GitHub Pages, and verifying the live public HTTPS URL in the browser.

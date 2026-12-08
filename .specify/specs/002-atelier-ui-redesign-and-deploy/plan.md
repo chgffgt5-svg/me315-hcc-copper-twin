@@ -1,0 +1,15 @@
+# Implementation Plan: 002 — Atelier Cu-122 Visual Redesign & GitHub Pages Deployment
+
+## 1. Visual Architecture Overhaul
+1. **`src/styles/tokens.css` & `src/styles/app.css`:** Complete rewrite implementing the Atelier Obsidian (`dark`), Gallery Ivory (`light`), and Prussian Blueprint (`blue`) palettes, frosted-glass floating HUD tokens, hairline architectural strips (`.metric-strip`, `.economics-strip`), restrained semantic states, mobile-first breakpoints (`<= 960px`, `<= 640px`), and clean A4 print styles.
+2. **3D Canvas Blend (`FactoryScene3D.tsx`, `TubeSpecimen3D.tsx`):** Harmonize Three.js scene background/fog/floor from cold blue-slate to warm obsidian (`#0b0b0e` / `#101014`) so the 3D hero melts effortlessly into the page.
+3. **Header & Segmented Space Navigation (`HeaderBar.tsx`):** Sleek minimal single-line top bar with burnished copper `HCC` emblem (preserves secret triple-click), calm status pill, and streamlined icon/label tools; clean scrollable pill navigation bar underneath.
+4. **Hero-First Space 01 (`FactoryLineSpace.tsx`):**
+   - Full-width Hero 3D Stage (`min-height: 490px` desktop, `290px` mobile) with floating glass top HUD (stage telemetry, defect alarm if active, `FLIR`, `Cutaway`, compact camera switcher) and floating glass bottom transport & 6-stage stepper dock (drops cleanly below canvas on narrow phones `<= 640px`).
+   - Below Hero: spacious 2-column Control & Charts Deck (left: Live RPM Precision Slider + compact demo pills + 4-metric Core Telemetry architectural strip; right: refined G-Factor Window + Directional Cooling Curve charts) + full-width 4-column Architectural Economics & OEE Strip.
+5. **Spaces 02–05 & Overlays (`TubeCadSpace`, `SolverSpace`, `AlloySpace`, `VerdictSpace`, `TelemetryCharts`, `MicrostructureCard`, `ReferencePopover`, `DefenseDrawer`, `ProcessCompareModal`):** Apply unified Atelier Cu-122 restraint — hairline dividers, generous padding, zero competing box borders, crisp `tabular-nums`, and spotless mobile layouts.
+
+## 2. GitHub Repository & GitHub Pages Deployment
+1. Update `vite.config.ts` with `base: './'` (relative paths work identically both offline as a single file AND hosted under `https://chgffgt5-svg.github.io/me315-hcc-copper-twin/`).
+2. Add `.gitignore` (`node_modules`, `.DS_Store`) and deploy clean `docs/` (or GitHub Actions / `gh-pages` branch) — cleanest zero-latency static Pages setup: create `chgffgt5-svg/me315-hcc-copper-twin` via `create_github_repository`, push full source to `main` AND copy built `dist/index.html` into `docs/index.html` (or configure GitHub Pages from `main` `/docs` via `gh api -X POST repos/chgffgt5-svg/me315-hcc-copper-twin/pages -f build_type=legacy -f source[branch]=main -f source[path]=/docs`) — instantaneous, zero workflow failure risk, and keeps the single-file offline `dist/index.html` synchronized!
+3. Wait for GitHub Pages deployment status `built`, then open `https://chgffgt5-svg.github.io/me315-hcc-copper-twin/` in the `browser` subagent to verify live Desktop & Mobile rendering, 3D scenes, Secret Arabic Defense Mode, and `0` console errors!

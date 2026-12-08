@@ -1,0 +1,10 @@
+# Execution Tasks: 001 — ME315 HCC Copper Digital Twin
+
+- [x] **T1. Project Scaffold & Tooling:** Initialized Vite + React 19 + TypeScript + Three.js + Vitest + `vite-plugin-singlefile` in `/home/antigravity/me315-hcc-copper-twin`.
+- [x] **T2. Core Physics Engine & Alloy Registry:** Implemented `types.ts`, `alloys.ts`, `physics.ts`, and 7 automated unit tests in `physics.test.ts` (7/7 passing).
+- [x] **T3. Knowledge Base (English Standards + Arabic Secret Defense Charter):** Built `inspectorKnowledge.ts` (18 inspectable KPI/parameter/3D-part/defect entries with EN->AR term translations, live substituted formulas, what-if impacts, ASTM/ASM/Groover/CDA citations, and 10 Professor Q&As) and `processComparison.ts`.
+- [x] **T4. Industrial Copper Foundry Design System:** Created `tokens.css` (Foundry Dark, Lab Light, CAD Blueprint + Print A4) and `app.css` (SCADA layout, RTL Arabic Defense Drawer, responsive wrapping fixes).
+- [x] **T5. WebGL 3D Factory Line (`FactoryScene3D.tsx`):** Built 6-stage HCC De Lavaud machine with PBR copper/steel materials, retracting pouring launder, rotating mold & rollers, water-quench mist, hydraulic extractor, Stage 6 internal boring bar shaving dross, FLIR Ironbow thermal mode, live defect VFX (Raining, Hot Tearing, Cold Shut), and 3D part raycasting.
+- [x] **T6. WebGL 3D Tube Specimen & Microstructure (`TubeSpecimen3D.tsx`, `MicrostructureCard.tsx`, `TelemetryCharts.tsx`):** Built cutaway copper tube with 3 metallurgical zones, As-Cast vs Machined toggle, live G-Factor window & OD->ID cooling curves, and schematic metallography comparison.
+- [x] **T7. Five Engineering Spaces + Inspector & Secret Defense UI:** Implemented `HeaderBar`, `ReferencePopover`, `DefenseDrawer`, `ProcessCompareModal`, and all 5 spaces (`FactoryLineSpace`, `TubeCadSpace`, `SolverSpace`, `AlloySpace`, `VerdictSpace`) in `App.tsx`.
+- [x] **T8. Build, Automated Tests & Live Browser Visual Verification:** Ran `npm test` (7/7 pass), `npm run build` (single-file offline `dist/index.html`), audited all 5 spaces & secret mode in a live browser (0 console errors), fixed `.stage-pills` and `.kpi-tile` wrapping, and re-verified clean build.
