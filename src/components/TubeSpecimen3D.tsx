@@ -31,7 +31,7 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
     const height = container.clientHeight || 420;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x161920);
+    scene.background = new THREE.Color(0x111318);
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
     camera.position.set(3.4, 2.2, 4.1);
@@ -46,17 +46,16 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 1.8;
-    controls.maxDistance = 11;
+    controls.minDistance = 1.4;
+    controls.maxDistance = 12;
 
-    // Bright studio turntable pedestal plane
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(4.2, 48),
       new THREE.MeshStandardMaterial({
-        color: 0x222630,
-        roughness: 0.72,
-        metalness: 0.22,
-        envMapIntensity: 1.1,
+        color: 0x1b1e26,
+        roughness: 0.78,
+        metalness: 0.2,
+        envMapIntensity: 0.55,
       })
     );
     floor.rotation.x = -Math.PI / 2;
@@ -108,62 +107,66 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
       const rIdCast = (c.diCastMm / 2) * scale;
       const rMid = rIdFin + (rOdFin - rIdFin) * 0.65;
 
-      const baseHex = c.alloy.id === 'C12200' ? '#e67e3c' : c.alloy.colorHex;
+      // Rich authentic UNS C12200 copper (never washed white)
+      const baseHex = c.alloy.id === 'C12200' ? '#c86428' : c.alloy.colorHex;
       const baseColor = new THREE.Color(baseHex);
 
-      // Zone 1: Outer OD Skin Allowance (only in As-Cast)
       if (!mach && inp.allowOdMm > 0.05) {
         const matSkin = new THREE.MeshStandardMaterial({
-          color: baseColor.clone().multiplyScalar(0.84),
-          roughness: 0.48,
+          color: baseColor.clone().multiplyScalar(0.76),
+          roughness: 0.56,
           metalness: 0.72,
-          envMapIntensity: 1.5,
+          bumpMap: studio.brushedTexture,
+          bumpScale: 0.012,
+          envMapIntensity: 0.65,
           side: THREE.DoubleSide,
         });
         specimenGroup.add(makeHollowZone(rOdCast, rOdFin, lenUnits, phiLen, matSkin, 'do_fin'));
       }
 
-      // Zone 2: Outer Fine Equiaxed Chill Zone (OD -> rMid)
       const matChill = new THREE.MeshStandardMaterial({
-        color: baseColor.clone().lerp(new THREE.Color('#f49b63'), 0.35),
-        roughness: 0.2,
-        metalness: 0.92,
-        envMapIntensity: 1.65,
+        color: baseColor.clone().lerp(new THREE.Color('#de7c3e'), 0.35),
+        roughness: 0.3,
+        metalness: 0.88,
+        roughnessMap: studio.brushedTexture,
+        bumpMap: studio.brushedTexture,
+        bumpScale: 0.008,
+        envMapIntensity: 0.72,
         side: THREE.DoubleSide,
       });
       specimenGroup.add(makeHollowZone(rOdFin, rMid, lenUnits, phiLen, matChill, 'alloy'));
 
-      // Zone 3: Mid-Wall Dense Radial Columnar Zone (rMid -> rIdFin)
       const matCol = new THREE.MeshStandardMaterial({
         color: baseColor.clone(),
-        roughness: 0.28,
-        metalness: 0.88,
-        envMapIntensity: 1.6,
+        roughness: 0.38,
+        metalness: 0.84,
+        roughnessMap: studio.brushedTexture,
+        envMapIntensity: 0.68,
         side: THREE.DoubleSide,
       });
       specimenGroup.add(makeHollowZone(rMid, rIdFin, lenUnits, phiLen, matCol, 't_fin'));
 
-      // Zone 4: Inner Bore Dross & Segregation Layer (only in As-Cast!)
       if (!mach && inp.allowIdMm > 0.05) {
         const matDross = new THREE.MeshStandardMaterial({
-          color: 0x766151,
-          roughness: 0.84,
-          metalness: 0.25,
-          envMapIntensity: 1.1,
+          color: 0x5c4a3d,
+          roughness: 0.88,
+          metalness: 0.22,
+          bumpMap: studio.brushedTexture,
+          bumpScale: 0.02,
+          envMapIntensity: 0.45,
           side: THREE.DoubleSide,
         });
         specimenGroup.add(makeHollowZone(rIdFin, rIdCast, lenUnits, phiLen, matDross, 'allow_id'));
       }
 
-      // Polished machined cross-section face caps
       if (sec) {
         const rOutVis = mach ? rOdFin : rOdCast;
         const rInVis = mach ? rIdFin : rIdCast;
         const capMat = new THREE.MeshStandardMaterial({
-          color: 0xf49b63,
-          roughness: 0.24,
-          metalness: 0.85,
-          envMapIntensity: 1.6,
+          color: 0xde7d42,
+          roughness: 0.34,
+          metalness: 0.82,
+          envMapIntensity: 0.68,
           side: THREE.DoubleSide,
         });
         const rect1 = new THREE.Mesh(new THREE.PlaneGeometry(lenUnits, rOutVis - rInVis), capMat);

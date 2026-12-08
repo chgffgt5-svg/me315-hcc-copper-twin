@@ -12,12 +12,16 @@ import {
   Play,
   RotateCcw,
   Scissors,
+  SlidersHorizontal,
+  Snowflake,
   Sparkles,
   X,
   XCircle,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
-import { FactoryScene3D } from '../components/FactoryScene3D';
-import { HydrostaticScene3D } from '../components/HydrostaticScene3D';
+import { FactoryScene3D, ZoomAction } from '../components/FactoryScene3D';
+import { HydrostaticScene3D, HydroTestPhase } from '../components/HydrostaticScene3D';
 import { TelemetryCharts } from '../components/TelemetryCharts';
 import { computeHCCProcess, DEFAULT_INPUTS, evaluateHydrostaticTest, rpmForGfactor } from '../engine/physics';
 import {
@@ -82,10 +86,17 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
   const [stageIdx, setStageIdx] = useState<number>(2);
   const [stageProgress, setStageProgress] = useState<number>(0.55);
   const [playing, setPlaying] = useState<boolean>(true);
+  const [frozen, setFrozen] = useState<boolean>(false);
+  const [controlsOpen, setControlsOpen] = useState<boolean>(false);
   const [speed, setSpeed] = useState<number>(1);
   const [flirMode, setFlirMode] = useState<boolean>(false);
   const [cutaway, setCutaway] = useState<boolean>(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('iso');
+
+  const [zoomAction, setZoomAction] = useState<ZoomAction | null>(null);
+  const triggerZoom = useCallback((dir: 1 | -1) => {
+    setZoomAction((prev) => ({ dir, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
 
   // Feature 1: Live Split-Screen Curtain (Golden 75 G Left vs Comparison Run Right, defaults to 40 G Low!)
   const [splitMode, setSplitMode] = useState<boolean>(false);
@@ -94,8 +105,15 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
   const heroStageRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
-  // Feature 3: 1-Click Cinematic Auto Demo Tour (4 macro steps)
+  // Feature 3: 1-Click Cinematic Auto Demo Tour (4 macro steps — stays active until Stop Tour is clicked!)
   const [tourStep, setTourStep] = useState<number | null>(null);
+
+  // Feature 4: Automated S7 Hydrostatic Pressure Test Sequence (Clamping -> Filling -> Pressurizing -> Hold/Leak)
+  const [hydroTestRunning, setHydroTestRunning] = useState<boolean>(false);
+  const [hydroTestPhase, setHydroTestPhase] = useState<HydroTestPhase>('idle');
+  const [hydroFillFraction, setHydroFillFraction] = useState<number>(1.0);
+  const [hydroLeakIntensity, setHydroLeakIntensity] = useState<number>(1.0);
+  const hydroElapsedRef = useRef<number>(0);
 
   const currentStage = STAGES[stageIdx];
   const isHydroStage = currentStage.id === 'hydro';
@@ -119,14 +137,113 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
     [hydroTubeInputs, hydroTubeCalc, hydroPressureBar]
   );
 
-  // Stop Auto Demo Tour immediately on any user camera drag/touch
-  const abortAutoTour = useCallback(() => {
-    setTourStep((prev) => (prev !== null ? null : prev));
+  // Auto Demo Tour stops ONLY when its own Stop Tour / X button is clicked
+  const stopAutoTour = useCallback(() => {
+    setTourStep(null);
   }, []);
 
-  // Main cycle animation tick (auto-cycles S1..S6; S7 Hydro stays interactive when selected unless in Auto Tour)
+  const startHydroTest = useCallback(() => {
+    setFrozen(false);
+    hydroElapsedRef.current = 0;
+    onHydroPressureChange(0);
+    setHydroFillFraction(0);
+    setHydroLeakIntensity(0);
+    setHydroTestPhase('clamping');
+    setHydroTestRunning(true);
+  }, [onHydroPressureChange]);
+
+  // Automated S7 Hydrostatic Test choreography (~8.4s): Clamping -> Filling -> Pressurizing -> Hold / Progressive Leak
   useEffect(() => {
-    if (!playing || isHydroStage) return;
+    if (!hydroTestRunning || !isHydroStage || frozen) return;
+    let raf = 0;
+    let prev = performance.now();
+    let leakStartT: number | null = null;
+
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - prev) / 1000);
+      prev = now;
+      hydroElapsedRef.current += dt;
+      const t = hydroElapsedRef.current;
+
+      if (t < 1.2) {
+        // Phase 1: Hydraulic end-caps clamp & seal onto copper tube ends
+        setHydroTestPhase('clamping');
+        setHydroFillFraction(0);
+        setHydroLeakIntensity(0);
+        onHydroPressureChange(0);
+      } else if (t < 2.8) {
+        // Phase 2: Water fills the bore visibly from left manifold to right cap
+        const f = Math.min(1, (t - 1.2) / 1.6);
+        setHydroTestPhase('filling');
+        setHydroFillFraction(f);
+        setHydroLeakIntensity(0);
+        onHydroPressureChange(Math.round(f * 2));
+      } else if (t < 6.0) {
+        // Phase 3: Pressurize smoothly 2 -> 30 Bar while camera focuses on the 0-50 Bar gauge
+        const k = Math.min(1, (t - 2.8) / 3.2);
+        const bar = Math.round(2 + k * 28);
+        setHydroFillFraction(1);
+        onHydroPressureChange(bar);
+        const evalNow = evaluateHydrostaticTest(hydroTubeInputs, hydroTubeCalc, bar);
+        if (evalNow.leaking) {
+          if (leakStartT === null) leakStartT = t;
+          setHydroTestPhase('leaking');
+          setHydroLeakIntensity(Math.min(1, (t - leakStartT) / 1.6));
+        } else {
+          setHydroTestPhase('pressurizing');
+          setHydroLeakIntensity(0);
+        }
+      } else if (t < 8.4) {
+        // Phase 4: Hold at 30 Bar (PASS) or sustain full progressive water leak arcs (FAIL)
+        setHydroFillFraction(1);
+        onHydroPressureChange(30);
+        const evalNow = evaluateHydrostaticTest(hydroTubeInputs, hydroTubeCalc, 30);
+        if (evalNow.leaking) {
+          if (leakStartT === null) leakStartT = t;
+          setHydroTestPhase('leaking');
+          setHydroLeakIntensity(Math.min(1, (t - leakStartT) / 1.6));
+        } else {
+          setHydroTestPhase('holding');
+          setHydroLeakIntensity(0);
+        }
+      } else {
+        setHydroTestRunning(false);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [hydroTestRunning, isHydroStage, frozen, hydroTubeInputs, hydroTubeCalc, onHydroPressureChange]);
+
+  // Smooth leak intensity ramp when user drags pressure slider manually into leak zone
+  useEffect(() => {
+    if (hydroTestRunning || !isHydroStage) return;
+    if (!liveHydroEval.leaking) {
+      setHydroLeakIntensity(0);
+      setHydroTestPhase(hydroPressureBar > 0 ? 'holding' : 'idle');
+      setHydroFillFraction(hydroPressureBar > 0 ? 1 : 0);
+      return;
+    }
+    setHydroTestPhase('leaking');
+    setHydroFillFraction(1);
+    let raf = 0;
+    let prev = performance.now();
+    const ramp = (now: number) => {
+      const dt = Math.min(0.05, (now - prev) / 1000);
+      prev = now;
+      setHydroLeakIntensity((cur) => {
+        if (cur >= 1) return 1;
+        raf = requestAnimationFrame(ramp);
+        return Math.min(1, cur + dt / 1.4);
+      });
+    };
+    raf = requestAnimationFrame(ramp);
+    return () => cancelAnimationFrame(raf);
+  }, [hydroTestRunning, isHydroStage, liveHydroEval.leaking, hydroPressureBar]);
+
+  // Main cycle animation tick (auto-cycles S1..S6; paused when frozen or on S7 Hydro)
+  useEffect(() => {
+    if (!playing || frozen || isHydroStage) return;
     let raf = 0;
     let prev = performance.now();
     const tick = (now: number) => {
@@ -145,20 +262,20 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, speed, stageIdx, isHydroStage]);
+  }, [playing, frozen, speed, stageIdx, isHydroStage]);
 
-  // Auto Demo Tour 4-step choreography (5.8s per macro viewpoint)
+  // Auto Demo Tour 4-step choreography (loops smoothly until user clicks Stop Tour!)
   useEffect(() => {
     if (tourStep === null) return;
     if (tourStep === 0) {
       setSplitMode(false);
-      setStageIdx(2); // S3 Pour
-      setStageProgress(0.35);
+      setStageIdx(2); // S3 Pour (translucent mold + front-side pour camera)
+      setStageProgress(0.32);
       setFlirMode(false);
       setCutaway(true);
       setPlaying(true);
     } else if (tourStep === 1) {
-      setStageIdx(3); // S4 Solidify + Cooling Jacket
+      setStageIdx(3); // S4 Solidify + Cooling Jacket (FLIR)
       setStageProgress(0.38);
       setFlirMode(true);
       setCutaway(true);
@@ -170,26 +287,26 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
       setCutaway(true);
       setPlaying(true);
     } else if (tourStep === 3) {
-      setStageIdx(6); // S7 Hydrostatic Pressure Test Station
+      setStageIdx(6); // S7 Hydrostatic Pressure Test Station + animated Run Test!
       setFlirMode(false);
-      onHydroPressureChange(28);
+      startHydroTest();
     }
 
+    const stepDurationMs = tourStep === 3 ? 8600 : 6000;
     const timer = window.setTimeout(() => {
       setTourStep((prev) => {
         if (prev === null) return null;
-        return prev >= 3 ? null : prev + 1;
+        return (prev + 1) % 4;
       });
-    }, 5800);
+    }, stepDurationMs);
     return () => window.clearTimeout(timer);
-  }, [tourStep, onHydroPressureChange]);
+  }, [tourStep, startHydroTest]);
 
   const toggleSplitMode = () => {
-    abortAutoTour();
     setSplitMode((prev) => {
       const next = !prev;
       if (next) {
-        // Default right side immediately to 40 G Low (~815 RPM) so Raining & porosity appear right away!
+        // Default right side immediately to 40 G Low (~815 RPM) so slow-mo Raining & porosity appear right away!
         setCompRpm(Math.round(rpmForGfactor(40, calc.doCastMm)));
         setSplitPercent(50);
         if (isHydroStage || stageIdx < 2) {
@@ -230,8 +347,11 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
   }, [updateSplitFromClientX]);
 
   const jumpStage = (idx: number) => {
-    abortAutoTour();
-    if (idx === 6) setSplitMode(false);
+    if (idx === 6) {
+      setSplitMode(false);
+    } else {
+      setHydroTestRunning(false);
+    }
     setStageIdx(idx);
     setStageProgress(idx === 2 || idx === 3 || idx === 5 ? 0.35 : 0.08);
   };
@@ -273,8 +393,13 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
             <HydrostaticScene3D
               calc={hydroTubeCalc}
               hydroResult={liveHydroEval}
+              frozen={frozen}
+              testRunning={hydroTestRunning}
+              testPhase={hydroTestPhase}
+              fillFraction={hydroFillFraction}
+              leakIntensity={hydroLeakIntensity}
+              zoomAction={zoomAction}
               onInspectPart={onInspect}
-              onUserInteract={abortAutoTour}
             />
           ) : (
             <FactoryScene3D
@@ -283,6 +408,7 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
               stage={currentStage.id}
               stageProgress={stageProgress}
               playing={playing}
+              frozen={frozen}
               flirMode={flirMode}
               cutaway={cutaway}
               cameraPreset={cameraPreset}
@@ -293,8 +419,8 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
               compInputs={compInputs}
               compCalc={compCalc}
               tourStep={tourStep}
+              zoomAction={zoomAction}
               onInspectPart={onInspect}
-              onUserInteract={abortAutoTour}
             />
           )}
 
@@ -341,7 +467,7 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
               <button
                 className="btn-icon"
                 style={{ width: 24, height: 24, minHeight: 24, border: 'none' }}
-                onClick={abortAutoTour}
+                onClick={stopAutoTour}
                 aria-label="Stop Auto Demo Tour"
               >
                 <X size={13} />
@@ -384,57 +510,199 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
               <button
                 className={`glass-btn ${tourStep !== null ? 'active' : ''}`}
                 data-inspect="auto_tour"
-                onClick={() => setTourStep((t) => (t === null ? 0 : null))}
-                title="1-Click Cinematic Auto Demo Tour across 4 macro viewpoints"
+                onClick={() => {
+                  setFrozen(false);
+                  setTourStep((t) => (t === null ? 0 : null));
+                }}
+                title="1-Click Cinematic Auto Demo Tour (stays active until clicked again)"
               >
-                <Sparkles size={13} /> {tourStep !== null ? 'Stop Tour' : 'Auto Demo Tour'}
+                <Sparkles size={13} /> {tourStep !== null ? 'Stop Tour' : 'Auto Tour'}
               </button>
+
+              <button
+                className={`glass-btn ${controlsOpen ? 'active' : ''}`}
+                data-inspect="camera_preset"
+                onClick={() => setControlsOpen((o) => !o)}
+                title="Open unified 3D view, camera, comparison & defect controls"
+              >
+                <SlidersHorizontal size={13} /> Controls
+              </button>
+            </div>
+          </div>
+
+          {/* Unified Floating Controls Panel (Decluttered View, Camera & Scenario Hub) */}
+          {controlsOpen && (
+            <div className="controls-popover" onPointerDown={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span className="eyebrow" style={{ color: 'var(--copper-bright)' }}>3D View &amp; Scenario Controls</span>
+                <button
+                  className="btn-icon"
+                  style={{ width: 24, height: 24, minHeight: 24 }}
+                  onClick={() => setControlsOpen(false)}
+                  aria-label="Close Controls panel"
+                >
+                  <X size={13} />
+                </button>
+              </div>
 
               {!isHydroStage && (
                 <>
-                  <button
-                    className={`glass-btn ${splitMode ? 'active' : ''}`}
-                    data-inspect="split_curtain"
-                    onClick={toggleSplitMode}
-                    title="Compare Golden Reference (75 G) vs Comparison Run (40 G Low) side-by-side"
-                  >
-                    <Columns2 size={13} /> Split-Screen
-                  </button>
-                  <button
-                    className={`glass-btn ${flirMode ? 'active' : ''}`}
-                    data-inspect="flir_mode"
-                    onClick={() => setFlirMode((f) => !f)}
-                    title="Toggle FLIR Ironbow thermal imaging"
-                  >
-                    <Flame size={13} /> FLIR
-                  </button>
-                  <button
-                    className={`glass-btn ${cutaway ? 'active' : ''}`}
-                    data-inspect="cutaway_view"
-                    onClick={() => setCutaway((c) => !c)}
-                    title="Toggle longitudinal cutaway"
-                  >
-                    <Scissors size={13} /> Cutaway
-                  </button>
-                  <select
-                    aria-label="Camera preset"
-                    className="dock-select"
-                    data-inspect="camera_preset"
-                    value={cameraPreset}
-                    onChange={(e) => {
-                      abortAutoTour();
-                      setCameraPreset(e.target.value as CameraPreset);
-                    }}
-                  >
-                    <option value="iso">Cam: Isometric</option>
-                    <option value="cutaway">Cam: Side Cut</option>
-                    <option value="bore">Cam: Bore Front</option>
-                    <option value="launder">Cam: Launder</option>
-                  </select>
+                  <div className="controls-popover-section">
+                    <span className="eyebrow">Visual Modes</span>
+                    <div className="controls-popover-row">
+                      <button
+                        className={`glass-btn ${splitMode ? 'active' : ''}`}
+                        data-inspect="split_curtain"
+                        onClick={() => {
+                          toggleSplitMode();
+                          setControlsOpen(false);
+                        }}
+                      >
+                        <Columns2 size={13} /> Split-Screen
+                      </button>
+                      <button
+                        className={`glass-btn ${flirMode ? 'active' : ''}`}
+                        data-inspect="flir_mode"
+                        onClick={() => setFlirMode((f) => !f)}
+                      >
+                        <Flame size={13} /> FLIR Thermal
+                      </button>
+                      <button
+                        className={`glass-btn ${cutaway ? 'active' : ''}`}
+                        data-inspect="cutaway_view"
+                        onClick={() => setCutaway((c) => !c)}
+                      >
+                        <Scissors size={13} /> Cutaway
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="controls-popover-section">
+                    <span className="eyebrow">Camera Viewpoint</span>
+                    <div className="controls-popover-row" data-inspect="camera_preset">
+                      {(
+                        [
+                          ['iso', 'Isometric'],
+                          ['cutaway', 'Side Cut'],
+                          ['bore', 'Bore Front'],
+                          ['launder', 'Launder'],
+                        ] as [CameraPreset, string][]
+                      ).map(([id, lbl]) => (
+                        <button
+                          key={id}
+                          className={`glass-btn ${cameraPreset === id ? 'active' : ''}`}
+                          onClick={() => setCameraPreset(id)}
+                        >
+                          <Camera size={12} /> {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </>
               )}
+
+              <div className="controls-popover-section">
+                <span className="eyebrow">Camera Zoom (Always Free)</span>
+                <div className="controls-popover-row">
+                  <button
+                    className="glass-btn"
+                    data-inspect="camera_preset"
+                    onClick={() => triggerZoom(1)}
+                    title="Zoom closer into the 3D scene (works during Auto Tour & Freeze)"
+                  >
+                    <ZoomIn size={13} /> Zoom In (+)
+                  </button>
+                  <button
+                    className="glass-btn"
+                    data-inspect="camera_preset"
+                    onClick={() => triggerZoom(-1)}
+                    title="Zoom further out from the 3D scene (works during Auto Tour & Freeze)"
+                  >
+                    <ZoomOut size={13} /> Zoom Out (−)
+                  </button>
+                </div>
+              </div>
+
+              <div className="controls-popover-section">
+                <span className="eyebrow">Quick Defect &amp; Station Demos</span>
+                <div className="controls-popover-row">
+                  <button
+                    className={`glass-btn ${calc.defects.raining ? 'active' : ''}`}
+                    data-inspect="defect_raining"
+                    onClick={() => {
+                      setFrozen(false);
+                      setSplitMode(false);
+                      onPatchInputs({ rpm: 815, dSpoutMm: 22 });
+                      setStageIdx(2);
+                      setStageProgress(0.62);
+                      setCutaway(true);
+                      setControlsOpen(false);
+                    }}
+                  >
+                    Raining (40 G)
+                  </button>
+                  <button
+                    className={`glass-btn ${calc.defects.hotTearing ? 'active' : ''}`}
+                    data-inspect="defect_tearing"
+                    onClick={() => {
+                      setFrozen(false);
+                      setSplitMode(false);
+                      onPatchInputs({ rpm: 1440, dSpoutMm: 22 });
+                      setStageIdx(3);
+                      setStageProgress(0.55);
+                      setCutaway(true);
+                      setControlsOpen(false);
+                    }}
+                  >
+                    Hot Tear (1440)
+                  </button>
+                  <button
+                    className={`glass-btn ${calc.defects.coldShut ? 'active' : ''}`}
+                    data-inspect="defect_coldshut"
+                    onClick={() => {
+                      setFrozen(false);
+                      setSplitMode(false);
+                      onPatchInputs({ rpm: 1116, dSpoutMm: 10 });
+                      setStageIdx(2);
+                      setStageProgress(0.8);
+                      setFlirMode(true);
+                      setCutaway(true);
+                      setControlsOpen(false);
+                    }}
+                  >
+                    Cold Shut (Ø10)
+                  </button>
+                  <button
+                    className="glass-btn"
+                    data-inspect="stage_s6"
+                    onClick={() => {
+                      setFrozen(false);
+                      setSplitMode(false);
+                      onResetDefaults();
+                      setStageIdx(5);
+                      setStageProgress(0.45);
+                      setCutaway(true);
+                      setControlsOpen(false);
+                    }}
+                  >
+                    S6 Boring
+                  </button>
+                  <button
+                    className={`glass-btn ${isHydroStage ? 'active' : ''}`}
+                    data-inspect="hydro_test"
+                    onClick={() => {
+                      setFrozen(false);
+                      setSplitMode(false);
+                      setStageIdx(6);
+                      setControlsOpen(false);
+                    }}
+                  >
+                    <Gauge size={12} /> S7 Hydro Test
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Bottom Floating Glass Playback & 7-Stage Stepper Dock */}
@@ -453,18 +721,27 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
                 className="btn-primary btn-sm"
                 data-inspect="stage_s3"
                 onClick={() => {
+                  setFrozen(false);
                   if (isHydroStage) setStageIdx(2);
                   setPlaying((p) => !p);
                 }}
               >
-                {playing && !isHydroStage ? <Pause size={13} /> : <Play size={13} />}
-                {playing && !isHydroStage ? 'Pause' : 'Play'}
+                {playing && !frozen && !isHydroStage ? <Pause size={13} /> : <Play size={13} />}
+                {playing && !frozen && !isHydroStage ? 'Pause' : 'Play'}
+              </button>
+              <button
+                className={`glass-btn ${frozen ? 'active' : ''}`}
+                data-inspect="cutaway_view"
+                onClick={() => setFrozen((f) => !f)}
+                title="Full Freeze — stop all machine motion so you can zoom and inspect inside freely"
+              >
+                <Snowflake size={13} /> {frozen ? 'Frozen' : 'Freeze'}
               </button>
               <button
                 className="glass-btn"
                 data-inspect="stage_s1"
                 onClick={() => {
-                  abortAutoTour();
+                  setFrozen(false);
                   setSplitMode(false);
                   setStageIdx(0);
                   setStageProgress(0);
@@ -559,8 +836,15 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
       {isHydroStage && (
         <div className="feature-subbar" data-inspect="hydro_test">
           <div style={{ flex: '1 1 320px', minWidth: '240px' }} data-inspect="hydro_pressure">
-            <div className="eyebrow" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-              <Gauge size={13} /> ASTM B88 Section 13 · Hydrostatic Water Pressure Test
+            <div className="eyebrow" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Gauge size={13} /> ASTM B88 Section 13 · Hydrostatic Water Pressure Test
+              </span>
+              {hydroTestRunning && (
+                <span className="mono" style={{ color: 'var(--copper-bright)', fontWeight: 700 }}>
+                  · PHASE: {hydroTestPhase.toUpperCase()}
+                </span>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '0.25rem', gap: '0.5rem' }}>
               <strong style={{ fontSize: '0.92rem' }}>
@@ -581,7 +865,10 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
               step={1}
               value={hydroPressureBar}
               aria-label="Hydrostatic test pressure in Bar"
-              onChange={(e) => onHydroPressureChange(Number(e.target.value))}
+              onChange={(e) => {
+                setHydroTestRunning(false);
+                onHydroPressureChange(Number(e.target.value));
+              }}
             />
             <div className="slider-scale">
               <span>0 Bar</span>
@@ -594,6 +881,21 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-end' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.38rem' }}>
               <button
+                className={`btn-sm ${hydroTestRunning ? 'btn-active' : 'btn-primary'}`}
+                data-inspect="hydro_test"
+                onClick={() => {
+                  if (hydroTestRunning) {
+                    setHydroTestRunning(false);
+                  } else {
+                    startHydroTest();
+                  }
+                }}
+                title="Run automated Clamping → Water Filling → Pressurizing (0→30 Bar) → Gauge & Leak inspection sequence"
+              >
+                {hydroTestRunning ? <Pause size={13} /> : <Play size={13} />}
+                {hydroTestRunning ? 'Stop Test' : 'Run Test'}
+              </button>
+              <button
                 className={`btn-sm ${hydroTubeMode === 'ref75' ? 'btn-active' : 'btn-subtle'}`}
                 onClick={() => onHydroTubeModeChange('ref75')}
               >
@@ -603,7 +905,7 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
                 className={`btn-sm ${hydroTubeMode === 'comp40' ? 'btn-danger' : 'btn-subtle'}`}
                 onClick={() => {
                   onHydroTubeModeChange('comp40');
-                  if (hydroPressureBar < 16) onHydroPressureChange(25);
+                  if (!hydroTestRunning && hydroPressureBar < 16) onHydroPressureChange(25);
                 }}
               >
                 Comparison Tube (40 G Low)
@@ -702,77 +1004,6 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
                 <span>45 L/min (Nominal)</span>
                 <span>120 L/min (Rapid Quench)</span>
               </div>
-            </div>
-
-            <div className="demo-pills">
-              <button
-                className={`btn-sm ${calc.defects.raining ? 'btn-danger' : 'btn-subtle'}`}
-                data-inspect="defect_raining"
-                onClick={() => {
-                  abortAutoTour();
-                  setSplitMode(false);
-                  onPatchInputs({ rpm: 815, dSpoutMm: 22 });
-                  setStageIdx(2);
-                  setStageProgress(0.62);
-                  setCutaway(true);
-                }}
-              >
-                Raining (40 G)
-              </button>
-              <button
-                className={`btn-sm ${calc.defects.hotTearing ? 'btn-danger' : 'btn-subtle'}`}
-                data-inspect="defect_tearing"
-                onClick={() => {
-                  abortAutoTour();
-                  setSplitMode(false);
-                  onPatchInputs({ rpm: 1440, dSpoutMm: 22 });
-                  setStageIdx(3);
-                  setStageProgress(0.55);
-                  setCutaway(true);
-                }}
-              >
-                Hot Tear (1440 RPM)
-              </button>
-              <button
-                className={`btn-sm ${calc.defects.coldShut ? 'btn-danger' : 'btn-subtle'}`}
-                data-inspect="defect_coldshut"
-                onClick={() => {
-                  abortAutoTour();
-                  setSplitMode(false);
-                  onPatchInputs({ rpm: 1116, dSpoutMm: 10 });
-                  setStageIdx(2);
-                  setStageProgress(0.8);
-                  setFlirMode(true);
-                  setCutaway(true);
-                }}
-              >
-                Cold Shut (Ø10)
-              </button>
-              <button
-                className="btn-sm btn-active"
-                data-inspect="stage_s6"
-                onClick={() => {
-                  abortAutoTour();
-                  setSplitMode(false);
-                  onResetDefaults();
-                  setStageIdx(5);
-                  setStageProgress(0.45);
-                  setCutaway(true);
-                }}
-              >
-                <Camera size={13} /> Stage 6 Boring
-              </button>
-              <button
-                className={`btn-sm ${isHydroStage ? 'btn-primary' : 'btn-subtle'}`}
-                data-inspect="hydro_test"
-                onClick={() => {
-                  abortAutoTour();
-                  setSplitMode(false);
-                  setStageIdx(6);
-                }}
-              >
-                <Gauge size={13} /> S7 Hydro Test
-              </button>
             </div>
           </div>
 

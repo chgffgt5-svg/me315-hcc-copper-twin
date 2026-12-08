@@ -4,12 +4,18 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CameraPreset, ComputedProcess, CycleStageId, ProcessInputs } from '../engine/types';
 import { setupStudioEnvironment } from './studioLighting';
 
+export interface ZoomAction {
+  dir: 1 | -1;
+  seq: number;
+}
+
 export interface FactorySceneProps {
   inputs: ProcessInputs;
   calc: ComputedProcess;
   stage: CycleStageId;
   stageProgress: number;
   playing: boolean;
+  frozen: boolean;
   flirMode: boolean;
   cutaway: boolean;
   cameraPreset: CameraPreset;
@@ -22,6 +28,7 @@ export interface FactorySceneProps {
   compCalc: ComputedProcess;
   // Guided Auto Demo Tour step (0, 1, 2 for factory views; null = free)
   tourStep: number | null;
+  zoomAction?: ZoomAction | null;
   onInspectPart: (key: string) => void;
   onUserInteract?: () => void;
 }
@@ -45,10 +52,10 @@ function flirColor(t: number, out: THREE.Color): THREE.Color {
   return out.setRGB(0.98 + 0.02 * k, 0.58 + 0.40 * k, 0.04 + 0.72 * k);
 }
 
-/** Bright studio copper thermal color from room UNS C12200 copper to 1170°C incandescent molten copper */
+/** Calibrated UNS C12200 copper thermal color — rich metallic bronze-copper at room temp to incandescent 1170°C melt */
 function copperThermalColor(tempC: number, alloyHex: string, outColor: THREE.Color, outEmissive: THREE.Color) {
-  const brightHex = alloyHex === '#d97745' ? '#e67e3c' : alloyHex;
-  const base = new THREE.Color(brightHex);
+  const richHex = alloyHex === '#d97745' ? '#c86428' : alloyHex;
+  const base = new THREE.Color(richHex);
   if (tempC < 480) {
     outColor.copy(base);
     outEmissive.setRGB(0, 0, 0);
@@ -56,12 +63,12 @@ function copperThermalColor(tempC: number, alloyHex: string, outColor: THREE.Col
   }
   const hot = Math.max(0, Math.min(1, (tempC - 480) / 720));
   const glow = new THREE.Color().setRGB(
-    Math.min(1, 0.92 + 0.08 * hot),
-    Math.pow(hot, 1.3) * 0.76,
-    Math.pow(hot, 2.8) * 0.32
+    Math.min(1, 0.9 + 0.1 * hot),
+    Math.pow(hot, 1.35) * 0.68,
+    Math.pow(hot, 2.9) * 0.24
   );
-  outColor.copy(base).lerp(glow, Math.min(1, hot * 1.1));
-  outEmissive.copy(glow).multiplyScalar(0.18 + hot * 1.35);
+  outColor.copy(base).lerp(glow, Math.min(1, hot * 1.05));
+  outEmissive.copy(glow).multiplyScalar(0.14 + hot * 0.92);
 }
 
 export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
@@ -77,56 +84,61 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     const height = container.clientHeight || 480;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x161920);
-    scene.fog = new THREE.Fog(0x161920, 18, 42);
+    scene.background = new THREE.Color(0x111318);
+    scene.fog = new THREE.Fog(0x111318, 18, 44);
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
-    camera.position.set(5.4, 3.6, 7.0);
+    camera.position.set(5.4, 3.4, 6.8);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     container.appendChild(renderer.domElement);
 
-    // Bright PMREM RoomEnvironment + 4-light studio rig (exposure = 1.4)
+    // Calibrated Industrial Foundry Studio Lighting (exposure = 1.05, zero white-out) + brushed metal PBR texture
     const studio = setupStudioEnvironment(renderer, scene);
+    const brushed = studio.brushedTexture;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.target.set(0, 0.68, 0);
-    controls.minDistance = 2.1;
+    controls.minDistance = 1.75;
     controls.maxDistance = 18;
-    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.maxPolarAngle = Math.PI * 0.495;
 
-    // Localized studio point lights on launder, cooling spray jacket, and Stage 6 boring head
-    const moltenPointLight = new THREE.PointLight(0xff8c2e, 0.8, 10, 1.5);
-    moltenPointLight.position.set(0, 1.1, 0.8);
+    // Subtle localized accent lights calibrated to foundry exposure
+    const moltenPointLight = new THREE.PointLight(0xff7a22, 0.65, 9, 1.6);
+    moltenPointLight.position.set(0, 1.05, 0.75);
     scene.add(moltenPointLight);
 
-    const launderAccentLight = new THREE.PointLight(0xfff1dc, 1.6, 7, 1.6);
+    const launderAccentLight = new THREE.PointLight(0xffe9d0, 0.85, 7, 1.7);
     launderAccentLight.position.set(3.2, 2.2, 1.4);
     scene.add(launderAccentLight);
 
-    const coolingAccentLight = new THREE.PointLight(0xbae6fd, 1.4, 7, 1.6);
+    const coolingAccentLight = new THREE.PointLight(0x93c5fd, 0.8, 7, 1.7);
     coolingAccentLight.position.set(0, 2.2, -1.2);
     scene.add(coolingAccentLight);
 
-    const boringAccentLight = new THREE.PointLight(0xfef3c7, 1.5, 7, 1.6);
+    const boringAccentLight = new THREE.PointLight(0xfde68a, 0.85, 7, 1.7);
     boringAccentLight.position.set(-4.0, 1.8, 1.4);
     scene.add(boringAccentLight);
 
-    // Bright studio floor
+    // Dark foundry workshop floor with subtle safety apron
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x242832,
-      roughness: 0.78,
-      metalness: 0.18,
-      envMapIntensity: 1.0,
+      color: 0x1a1d24,
+      roughness: 0.86,
+      metalness: 0.12,
+      envMapIntensity: 0.42,
     });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 26), floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(38, 28), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.65;
     scene.add(floor);
+
+    const floorGrid = new THREE.GridHelper(26, 26, 0x2b3240, 0x1f242e);
+    floorGrid.position.y = -0.642;
+    scene.add(floorGrid);
 
     const tagInspect = (obj: THREE.Object3D, key: string) => {
       obj.traverse((child) => {
@@ -134,30 +146,36 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       });
     };
 
-    // ===== BRIGHT INDUSTRIAL MATERIALS (envMapIntensity = 1.6) =====
+    // ===== CALIBRATED FOUNDRY PBR MATERIALS (Brushed texture + balanced envMapIntensity 0.55–0.74) =====
     const castIronMat = new THREE.MeshStandardMaterial({
-      color: 0x525d6d,
-      roughness: 0.46,
-      metalness: 0.62,
-      envMapIntensity: 1.45,
+      color: 0x3c4452,
+      roughness: 0.56,
+      metalness: 0.58,
+      envMapIntensity: 0.58,
+      bumpMap: brushed,
+      bumpScale: 0.012,
     });
     const machinedSteelMat = new THREE.MeshStandardMaterial({
-      color: 0xb4bfcc,
-      roughness: 0.24,
-      metalness: 0.9,
-      envMapIntensity: 1.65,
+      color: 0x8a97a8,
+      roughness: 0.3,
+      metalness: 0.86,
+      envMapIntensity: 0.72,
+      roughnessMap: brushed,
+      bumpMap: brushed,
+      bumpScale: 0.008,
     });
     const hazardMat = new THREE.MeshStandardMaterial({
-      color: 0xe68422,
-      roughness: 0.38,
-      metalness: 0.3,
-      envMapIntensity: 1.3,
+      color: 0xd97718,
+      roughness: 0.44,
+      metalness: 0.25,
+      envMapIntensity: 0.5,
     });
     const brassNozzleMat = new THREE.MeshStandardMaterial({
-      color: 0xdca542,
-      roughness: 0.28,
-      metalness: 0.88,
-      envMapIntensity: 1.6,
+      color: 0xc9912e,
+      roughness: 0.32,
+      metalness: 0.84,
+      envMapIntensity: 0.7,
+      roughnessMap: brushed,
     });
 
     // ===== 1. HEAVY MACHINE BED & DRIVE MOTOR =====
@@ -184,10 +202,12 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     const motorBody = new THREE.Mesh(
       new THREE.CylinderGeometry(0.34, 0.34, 0.95, 24),
       new THREE.MeshStandardMaterial({
-        color: 0x3b6696,
-        roughness: 0.36,
-        metalness: 0.68,
-        envMapIntensity: 1.5,
+        color: 0x2f557f,
+        roughness: 0.42,
+        metalness: 0.62,
+        envMapIntensity: 0.62,
+        bumpMap: brushed,
+        bumpScale: 0.01,
       })
     );
     motorBody.rotation.z = Math.PI / 2;
@@ -215,7 +235,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       tagInspect(m, 'part_rollers');
     });
 
-    // ===== 3. ROTATING AISI H13 STEEL MOLD =====
+    // ===== 3. ROTATING AISI H13 STEEL MOLD (Becomes smoothly translucent in S3 Pour!) =====
     const MOLD_LEN = 4.4;
     const MOLD_Y = 0.72;
     const moldGroup = new THREE.Group();
@@ -223,40 +243,47 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     scene.add(moldGroup);
 
     const moldOuterMat = new THREE.MeshStandardMaterial({
-      color: 0x94a3b5,
-      roughness: 0.28,
-      metalness: 0.88,
-      envMapIntensity: 1.65,
+      color: 0x7c8999,
+      roughness: 0.32,
+      metalness: 0.85,
+      envMapIntensity: 0.72,
+      roughnessMap: brushed,
+      bumpMap: brushed,
+      bumpScale: 0.01,
       side: THREE.DoubleSide,
+      transparent: false,
+      opacity: 1.0,
     });
     const moldZirconMat = new THREE.MeshStandardMaterial({
-      color: 0xd8dfd0,
-      roughness: 0.78,
-      metalness: 0.08,
-      envMapIntensity: 1.1,
+      color: 0xc2c9bc,
+      roughness: 0.82,
+      metalness: 0.06,
+      envMapIntensity: 0.45,
       side: THREE.BackSide,
+      transparent: false,
+      opacity: 1.0,
     });
 
     const moldLower = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.68, 0.68, MOLD_LEN, 40, 1, true, Math.PI * 0.25, Math.PI * 1.5),
+      new THREE.CylinderGeometry(0.68, 0.68, MOLD_LEN, 44, 1, true, Math.PI * 0.25, Math.PI * 1.5),
       moldOuterMat
     );
     moldLower.rotation.z = Math.PI / 2;
 
     const moldUpper = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.68, 0.68, MOLD_LEN, 40, 1, true, -Math.PI * 0.25, Math.PI * 0.5),
+      new THREE.CylinderGeometry(0.68, 0.68, MOLD_LEN, 44, 1, true, -Math.PI * 0.25, Math.PI * 0.5),
       moldOuterMat
     );
     moldUpper.rotation.z = Math.PI / 2;
 
     const zirconLower = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.56, 0.56, MOLD_LEN, 40, 1, true, Math.PI * 0.25, Math.PI * 1.5),
+      new THREE.CylinderGeometry(0.56, 0.56, MOLD_LEN, 44, 1, true, Math.PI * 0.25, Math.PI * 1.5),
       moldZirconMat
     );
     zirconLower.rotation.z = Math.PI / 2;
 
     const zirconUpper = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.56, 0.56, MOLD_LEN, 40, 1, true, -Math.PI * 0.25, Math.PI * 0.5),
+      new THREE.CylinderGeometry(0.56, 0.56, MOLD_LEN, 44, 1, true, -Math.PI * 0.25, Math.PI * 0.5),
       moldZirconMat
     );
     zirconUpper.rotation.z = Math.PI / 2;
@@ -268,7 +295,12 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     const tireR = tireL.clone();
     tireR.position.x = 1.55;
 
-    const markerMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.35, envMapIntensity: 1.4 });
+    const markerMat = new THREE.MeshStandardMaterial({
+      color: 0xe69119,
+      roughness: 0.38,
+      metalness: 0.3,
+      envMapIntensity: 0.55,
+    });
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
       const dot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.08), markerMat);
@@ -289,25 +321,28 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     moldGroup.add(moldLower, moldUpper, zirconLower, zirconUpper, tireL, tireR, capL, capR);
     tagInspect(moldGroup, 'part_mold');
 
-    // ===== 4. COPPER TUBE SHELL + INNER DROSS LAYER + POROSITY / CRACK OVERLAYS =====
+    // ===== 4. COPPER TUBE SHELL + INNER DROSS LAYER + REALISTIC POROSITY & HOT-TEAR FISSURES =====
     const tubeGroup = new THREE.Group();
     tubeGroup.position.set(0, MOLD_Y, 0);
     scene.add(tubeGroup);
 
     const copperOuterMat = new THREE.MeshStandardMaterial({
-      color: 0xe67e3c,
+      color: 0xc86428,
       emissive: 0x000000,
-      roughness: 0.24,
-      metalness: 0.88,
-      envMapIntensity: 1.65,
+      roughness: 0.28,
+      metalness: 0.86,
+      envMapIntensity: 0.72,
+      roughnessMap: brushed,
+      bumpMap: brushed,
+      bumpScale: 0.008,
       side: THREE.DoubleSide,
     });
     const drossInnerMat = new THREE.MeshStandardMaterial({
-      color: 0x735c4b,
+      color: 0x624d3e,
       emissive: 0x000000,
-      roughness: 0.85,
-      metalness: 0.25,
-      envMapIntensity: 1.1,
+      roughness: 0.88,
+      metalness: 0.22,
+      envMapIntensity: 0.48,
       side: THREE.DoubleSide,
     });
 
@@ -332,28 +367,61 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     tubeGroup.add(tubeLower, tubeUpper, drossLower, drossUpper);
     tagInspect(tubeGroup, 'alloy');
 
-    // Porosity defect pits visible on low-G shell (< 60 G)
+    // Deep recessed porosity craters with oxidized rims on low-G shell (< 60 G)
     const porosityGroup = new THREE.Group();
-    const pitMat = new THREE.MeshBasicMaterial({ color: 0x1a120e });
-    for (let i = 0; i < 28; i++) {
-      const x = ((i / 27) - 0.5) * (MOLD_LEN - 0.5);
-      const a = Math.PI * 0.45 + (i * 1.73) % (Math.PI * 1.1);
-      const pit = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), pitMat);
-      pit.position.set(x, Math.cos(a) * 0.445, Math.sin(a) * 0.445);
-      porosityGroup.add(pit);
+    const pitCoreMat = new THREE.MeshStandardMaterial({ color: 0x120d0a, roughness: 0.96, metalness: 0.05 });
+    const pitRimMat = new THREE.MeshStandardMaterial({ color: 0x452b1c, roughness: 0.85, metalness: 0.2 });
+    const pitGeo = new THREE.SphereGeometry(0.038, 10, 10);
+    const rimGeo = new THREE.TorusGeometry(0.042, 0.011, 8, 14);
+    for (let i = 0; i < 36; i++) {
+      const x = ((i / 35) - 0.5) * (MOLD_LEN - 0.42);
+      const a = Math.PI * 0.35 + ((i * 1.79) % (Math.PI * 1.3));
+      const scale = 0.72 + ((i * 37) % 10) * 0.065;
+      const pit = new THREE.Mesh(pitGeo, pitCoreMat);
+      pit.position.set(x, Math.cos(a) * 0.442, Math.sin(a) * 0.442);
+      pit.scale.set(scale * 1.35, scale, scale);
+      const rim = new THREE.Mesh(rimGeo, pitRimMat);
+      rim.position.copy(pit.position);
+      rim.lookAt(x, 0, 0);
+      rim.scale.setScalar(scale);
+      porosityGroup.add(pit, rim);
     }
     porosityGroup.visible = false;
     tubeGroup.add(porosityGroup);
     tagInspect(porosityGroup, 'defect_raining');
 
-    // Longitudinal Hot Tearing Cracks (visible when GF_OD > 100 G)
+    // Multi-segment jagged glowing Longitudinal Hot Tearing Fissures (visible when GF_OD > 100 G)
     const crackGroup = new THREE.Group();
-    const crackMat = new THREE.MeshBasicMaterial({ color: 0xff2200 });
+    const crackGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xff3b14,
+      emissive: 0xff2200,
+      emissiveIntensity: 1.55,
+      roughness: 0.3,
+    });
+    const crackBevelMat = new THREE.MeshStandardMaterial({
+      color: 0x1b0b08,
+      roughness: 0.92,
+      metalness: 0.1,
+    });
     for (let i = 0; i < 6; i++) {
-      const angle = (i * Math.PI * 2) / 6 + 0.35;
-      const crack = new THREE.Mesh(new THREE.BoxGeometry(MOLD_LEN * 0.76, 0.028, 0.028), crackMat);
-      crack.position.set(i % 2 === 0 ? 0.2 : -0.25, Math.cos(angle) * 0.555, Math.sin(angle) * 0.555);
-      crackGroup.add(crack);
+      const baseAngle = (i * Math.PI * 2) / 6 + 0.38;
+      const startX = -MOLD_LEN * 0.38 + (i % 2 === 0 ? 0.14 : -0.18);
+      const segs = 7;
+      const segLen = (MOLD_LEN * 0.72) / segs;
+      for (let s = 0; s < segs; s++) {
+        const jag = ((s % 2 === 0 ? 1 : -1) * (0.045 + (i % 3) * 0.015));
+        const ang = baseAngle + jag;
+        const cx = startX + s * segLen;
+        const rCrack = 0.553;
+        const bevel = new THREE.Mesh(new THREE.BoxGeometry(segLen * 1.06, 0.044, 0.044), crackBevelMat);
+        bevel.position.set(cx, Math.cos(ang) * (rCrack - 0.004), Math.sin(ang) * (rCrack - 0.004));
+        bevel.rotation.y = (s % 2 === 0 ? 1 : -1) * 0.11;
+
+        const core = new THREE.Mesh(new THREE.BoxGeometry(segLen * 1.04, 0.022, 0.022), crackGlowMat);
+        core.position.set(cx, Math.cos(ang) * (rCrack + 0.006), Math.sin(ang) * (rCrack + 0.006));
+        core.rotation.y = bevel.rotation.y;
+        crackGroup.add(bevel, core);
+      }
     }
     crackGroup.visible = false;
     tubeGroup.add(crackGroup);
@@ -368,10 +436,12 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     carriageGroup.add(carriageBase);
 
     const basinMat = new THREE.MeshStandardMaterial({
-      color: 0x647080,
-      roughness: 0.52,
-      metalness: 0.55,
-      envMapIntensity: 1.45,
+      color: 0x4f5a69,
+      roughness: 0.58,
+      metalness: 0.52,
+      envMapIntensity: 0.58,
+      bumpMap: brushed,
+      bumpScale: 0.01,
     });
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.2, 0.55, 24), basinMat);
     basin.position.set(3.2, 1.02, 0);
@@ -380,8 +450,8 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     const moltenPoolMat = new THREE.MeshStandardMaterial({
       color: 0xff922b,
       emissive: 0xff5a00,
-      emissiveIntensity: 1.6,
-      roughness: 0.18,
+      emissiveIntensity: 1.35,
+      roughness: 0.2,
     });
     const basinPool = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 24), moltenPoolMat);
     basinPool.position.set(3.2, 1.18, 0);
@@ -407,10 +477,10 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     const launderPipe = new THREE.Mesh(
       new THREE.CylinderGeometry(0.11, 0.11, 5.1, 18, 1, true, Math.PI * 0.2, Math.PI * 1.6),
       new THREE.MeshStandardMaterial({
-        color: 0xa48870,
-        roughness: 0.6,
-        metalness: 0.35,
-        envMapIntensity: 1.35,
+        color: 0x8d745f,
+        roughness: 0.64,
+        metalness: 0.32,
+        envMapIntensity: 0.55,
         side: THREE.DoubleSide,
       })
     );
@@ -432,19 +502,17 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     const quenchGroup = new THREE.Group();
     quenchGroup.position.set(0, MOLD_Y, 0);
     const quenchPipeMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      roughness: 0.25,
-      metalness: 0.78,
-      envMapIntensity: 1.6,
+      color: 0x2b9ed8,
+      roughness: 0.3,
+      metalness: 0.74,
+      envMapIntensity: 0.68,
     });
 
-    // Overhead longitudinal water supply manifold pipe
     const mainManifold = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 3.0, 16), quenchPipeMat);
     mainManifold.rotation.z = Math.PI / 2;
     mainManifold.position.set(0, 0.96, -0.42);
     quenchGroup.add(mainManifold);
 
-    // 5 circumferential header arcs + 4 conical brass spray nozzles per arc (20 nozzles total!)
     const ringXs = [-1.2, -0.6, 0, 0.6, 1.2];
     const nozzleAngles = [0.25, 0.85, 1.65, 2.35];
     ringXs.forEach((qx) => {
@@ -467,7 +535,6 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     scene.add(quenchGroup);
     tagInspect(quenchGroup, 'cooling_jacket');
 
-    // Dynamic 340-particle mist cones scaling with Cooling Water Flow (L/min)
     const MIST_N = 340;
     const mistPos = new Float32Array(MIST_N * 3);
     const mistBaseAngle = new Float32Array(MIST_N);
@@ -480,49 +547,56 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     }
     const mistGeo = new THREE.BufferGeometry();
     mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPos, 3));
-    const mistMat = new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.09, transparent: true, opacity: 0.78 });
+    const mistMat = new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.088, transparent: true, opacity: 0.76 });
     const mistPoints = new THREE.Points(mistGeo, mistMat);
     mistPoints.visible = false;
     scene.add(mistPoints);
 
-    // ===== 7. RAINING DEFECT PARTICLES (GF_ID < 60 G) =====
-    const RAIN_N = 125;
-    const rainPos = new Float32Array(RAIN_N * 3);
-    const rainSpeed = new Float32Array(RAIN_N);
+    // ===== 7. REALISTIC 3D MOLTEN DROPLET STREAKS FOR RAINING DEFECT (GF_ID < 60 G) =====
+    const RAIN_N = 90;
+    const rainDropGeo = new THREE.CapsuleGeometry(0.017, 0.095, 4, 8);
+    const rainDropMat = new THREE.MeshStandardMaterial({
+      color: 0xffaa38,
+      emissive: 0xff5a00,
+      emissiveIntensity: 1.45,
+      roughness: 0.2,
+      metalness: 0.25,
+    });
+    const rainMesh = new THREE.InstancedMesh(rainDropGeo, rainDropMat, RAIN_N);
+    rainMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    rainMesh.visible = false;
+    scene.add(rainMesh);
+    tagInspect(rainMesh, 'defect_raining');
+
+    const rainX = new Float32Array(RAIN_N);
+    const rainY = new Float32Array(RAIN_N);
+    const rainZ = new Float32Array(RAIN_N);
+    const rainVy = new Float32Array(RAIN_N);
+    const rainVz = new Float32Array(RAIN_N);
+    const rainScale = new Float32Array(RAIN_N);
     for (let i = 0; i < RAIN_N; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * (MOLD_LEN - 0.45);
-      rainPos[i * 3 + 1] = MOLD_Y + 0.38 - Math.random() * 0.76;
-      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 0.52;
-      rainSpeed[i] = 0.02 + Math.random() * 0.026;
+      rainX[i] = (Math.random() - 0.5) * (MOLD_LEN - 0.55);
+      rainY[i] = MOLD_Y + 0.4 - Math.random() * 0.78;
+      rainZ[i] = (Math.random() - 0.5) * 0.44;
+      rainVy[i] = 0.6 + Math.random() * 1.1;
+      rainVz[i] = (Math.random() - 0.5) * 0.28;
+      rainScale[i] = 0.75 + Math.random() * 0.75;
     }
-    const rainGeo = new THREE.BufferGeometry();
-    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-    const rainPoints = new THREE.Points(
-      rainGeo,
-      new THREE.PointsMaterial({ color: 0xffa438, size: 0.125, transparent: true, opacity: 0.96 })
-    );
-    rainPoints.visible = false;
-    scene.add(rainPoints);
+    const rainDummy = new THREE.Object3D();
 
     // ===== 8. STAGE 6 CNC INTERNAL BORING BAR + SWARF CHIPS =====
     const boringGroup = new THREE.Group();
     boringGroup.position.set(-5.3, MOLD_Y, 0);
     const boringHeadstock = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.95, 1.15), castIronMat);
     boringHeadstock.position.set(-2.5, -0.25, 0);
-    const boringShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.11, 4.9, 20),
-      machinedSteelMat
-    );
+    const boringShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 4.9, 20), machinedSteelMat);
     boringShaft.rotation.z = Math.PI / 2;
-    const cutterHead = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.41, 0.41, 0.22, 16),
-      brassNozzleMat
-    );
+    const cutterHead = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.22, 16), brassNozzleMat);
     cutterHead.rotation.z = Math.PI / 2;
     cutterHead.position.x = 2.42;
     const tooth = new THREE.Mesh(
       new THREE.BoxGeometry(0.14, 0.12, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xffe082, metalness: 0.95, roughness: 0.18, envMapIntensity: 1.7 })
+      new THREE.MeshStandardMaterial({ color: 0xffe082, metalness: 0.9, roughness: 0.2, envMapIntensity: 0.75 })
     );
     tooth.position.set(2.46, 0.42, 0);
     boringGroup.add(boringHeadstock, boringShaft, cutterHead, tooth);
@@ -533,57 +607,96 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     const chipPos = new Float32Array(CHIP_N * 3);
     const chipGeo = new THREE.BufferGeometry();
     chipGeo.setAttribute('position', new THREE.BufferAttribute(chipPos, 3));
-    const chipPoints = new THREE.Points(
-      chipGeo,
-      new THREE.PointsMaterial({ color: 0xf49b63, size: 0.085 })
-    );
+    const chipPoints = new THREE.Points(chipGeo, new THREE.PointsMaterial({ color: 0xe6884c, size: 0.082 }));
     chipPoints.visible = false;
     scene.add(chipPoints);
 
-    // ===== CAMERA PRESETS & AUTO TOUR TARGETS =====
-    const camGoal = { pos: new THREE.Vector3(5.4, 3.6, 7.0), target: new THREE.Vector3(0, 0.68, 0), active: false };
+    // ===== CINEMATIC CAMERAS + INDEPENDENT FREE ZOOM ALWAYS + LOCKED AUTO TOUR =====
+    const camGoal = {
+      pos: new THREE.Vector3(5.4, 3.4, 6.8),
+      target: new THREE.Vector3(0, 0.68, 0),
+      active: false,
+    };
+    const tmpCamOffset = new THREE.Vector3();
+    const tmpScaledGoal = new THREE.Vector3();
+    let userZoomFactor = 1.0; // Persists independently so Zoom In/Out ALWAYS works even during Auto Tour!
     let lastPreset: CameraPreset = propsRef.current.cameraPreset;
     let lastTourStep: number | null = propsRef.current.tourStep;
+    let lastStage: CycleStageId = propsRef.current.stage;
+    let lastSplitMode: boolean = propsRef.current.splitMode;
+    let lastCompRpm: number = propsRef.current.compInputs.rpm;
+    let lastZoomSeq: number = propsRef.current.zoomAction?.seq ?? 0;
 
     const applyPreset = (p: CameraPreset) => {
       camGoal.active = true;
       if (p === 'iso') {
-        camGoal.pos.set(5.4, 3.6, 7.0);
+        camGoal.pos.set(5.4, 3.4, 6.8);
         camGoal.target.set(0.15, 0.68, 0);
       } else if (p === 'cutaway') {
-        camGoal.pos.set(0.15, 1.55, 5.4);
+        camGoal.pos.set(0.15, 1.55, 5.1);
         camGoal.target.set(0, 0.72, 0);
       } else if (p === 'bore') {
-        camGoal.pos.set(-5.4, 1.25, 1.75);
-        camGoal.target.set(-1.6, 0.72, 0);
+        camGoal.pos.set(-5.2, 1.32, 2.05);
+        camGoal.target.set(-1.9, 0.72, 0);
       } else if (p === 'launder') {
-        camGoal.pos.set(4.1, 2.0, 3.2);
-        camGoal.target.set(1.75, 0.85, 0);
+        camGoal.pos.set(3.9, 1.85, 3.55);
+        camGoal.target.set(1.15, 0.78, 0);
+      }
+    };
+
+    const applyStageCamera = (st: CycleStageId) => {
+      camGoal.active = true;
+      if (st === 'preheat' || st === 'spinup') {
+        camGoal.pos.set(5.2, 3.3, 6.6);
+        camGoal.target.set(0.2, 0.7, 0);
+      } else if (st === 'pour') {
+        // Front-side cinematic angle directly into the translucent spinning mold mouth & pouring launder
+        camGoal.pos.set(3.9, 1.85, 3.6);
+        camGoal.target.set(0.95, 0.78, 0);
+      } else if (st === 'solidify') {
+        camGoal.pos.set(1.35, 2.15, 5.05);
+        camGoal.target.set(0, 0.75, 0);
+      } else if (st === 'extract') {
+        camGoal.pos.set(-3.7, 2.05, 4.85);
+        camGoal.target.set(-1.35, 0.72, 0);
+      } else if (st === 'boring') {
+        camGoal.pos.set(-5.1, 1.38, 2.35);
+        camGoal.target.set(-2.1, 0.72, 0);
       }
     };
 
     const applyTourCamera = (step: number) => {
       camGoal.active = true;
       if (step === 0) {
-        // Macro 1: Retracting pouring launder entering mold mouth
-        camGoal.pos.set(3.85, 1.85, 2.95);
-        camGoal.target.set(1.7, 0.82, 0);
+        // Macro 1: Front-side angle into translucent mold mouth & retracting pouring launder
+        camGoal.pos.set(3.85, 1.82, 3.25);
+        camGoal.target.set(1.25, 0.8, 0);
       } else if (step === 1) {
         // Macro 2: Close-up radial thermal solidification front (FLIR)
-        camGoal.pos.set(0.1, 1.45, 3.7);
+        camGoal.pos.set(0.15, 1.48, 3.75);
         camGoal.target.set(0, 0.72, 0);
       } else if (step === 2) {
-        // Macro 3: Stage 6 CNC inner boring bar scraping 3.0 mm dross
-        camGoal.pos.set(-4.7, 1.32, 2.15);
-        camGoal.target.set(-2.3, 0.72, 0);
+        // Macro 3: Stage 6 CNC inner boring bar shaving 3.0 mm dross
+        camGoal.pos.set(-4.75, 1.32, 2.18);
+        camGoal.target.set(-2.25, 0.72, 0);
       }
     };
 
+    // Wheel zoom ALWAYS works smoothly — even during Auto Demo Tour or stage camera glides!
+    const onWheel = (e: WheelEvent) => {
+      if (camGoal.active || propsRef.current.tourStep !== null) {
+        userZoomFactor = Math.max(0.45, Math.min(2.2, userZoomFactor * (e.deltaY > 0 ? 1.08 : 0.92)));
+      }
+    };
+
+    // Orbit drag pauses the current glide without EVER aborting Auto Demo Tour
     const handleUserControlStart = () => {
-      camGoal.active = false;
-      propsRef.current.onUserInteract?.();
+      if (propsRef.current.tourStep === null) {
+        camGoal.active = false;
+      }
     };
     controls.addEventListener('start', handleUserControlStart);
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
     // ===== POINTER RAYCASTING =====
     const raycaster = new THREE.Raycaster();
@@ -592,14 +705,6 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
 
     const onPointerDown = (e: PointerEvent) => {
       downXY = { x: e.clientX, y: e.clientY };
-    };
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.buttons > 0 && propsRef.current.tourStep !== null) {
-        if (Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y) > 4) {
-          camGoal.active = false;
-          propsRef.current.onUserInteract?.();
-        }
-      }
     };
     const onPointerUp = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y) > 6) return;
@@ -617,7 +722,6 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       }
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
-    renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
     const ro = new ResizeObserver(() => {
@@ -629,11 +733,15 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     });
     ro.observe(container);
 
-    // Reusable state applier (enables silky 60fps dual-scissor Split-Screen Curtain!)
+    // ===== REUSABLE MACHINE STATE APPLIER (60fps Dual-Scissor Split-Screen + Slow-Mo + Transparent Pour Mold) =====
     const tmpC1 = new THREE.Color();
     const tmpC2 = new THREE.Color();
     let spinAngleRef = 0;
     let spinAngleMain = 0;
+    let spinAngleComp = 0;
+    let simTimeSec = 0;
+    let moldOpacity = 1.0;
+    let splitSlowMoTimer = 0;
 
     const applyMachineState = (
       inp: ProcessInputs,
@@ -643,8 +751,8 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       flir: boolean,
       showCutaway: boolean,
       angle: number,
-      now: number,
-      dt: number,
+      simSec: number,
+      effDt: number,
       isSplit: boolean
     ) => {
       moldUpper.visible = !showCutaway;
@@ -652,7 +760,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       tubeUpper.visible = !showCutaway;
       drossUpper.visible = !showCutaway;
 
-      // In Split-Screen mode, ensure metal is visibly inside the spinning mold (if user was on preheat/spinup, preview pour/solidify!)
+      // In Split-Screen mode, ensure molten copper is visibly inside the mold even if user opened Split from S1/S2
       const effSt: CycleStageId = isSplit && (st === 'preheat' || st === 'spinup') ? 'pour' : st;
       const effP = isSplit && (st === 'preheat' || st === 'spinup') ? 0.65 : p;
 
@@ -709,7 +817,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       rollerMeshes.forEach((r) => {
         r.rotation.x = -angle * 2.4;
       });
-      tubeGroup.rotation.x = effSt === 'boring' ? now * 0.0022 : angle;
+      tubeGroup.rotation.x = effSt === 'boring' ? simSec * 2.2 : angle;
 
       carriageGroup.position.x = launderOffsetX;
       ladlePivot.rotation.z = ladleTilt;
@@ -725,11 +833,22 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         tubeGroup.position.x = startX + curLen / 2 + tubeExtractOffsetX;
       }
 
+      // Stage 3 Transparent Mold (smoothly becomes crystal-clear translucent during S3 Pour!)
+      const targetMoldOpacity = effSt === 'pour' && !flir ? 0.24 : 1.0;
+      moldOpacity += (targetMoldOpacity - moldOpacity) * 0.12;
+      const isMoldGlass = moldOpacity < 0.98;
+      moldOuterMat.transparent = isMoldGlass;
+      moldOuterMat.opacity = moldOpacity;
+      moldOuterMat.depthWrite = !isMoldGlass;
+      moldZirconMat.transparent = isMoldGlass;
+      moldZirconMat.opacity = isMoldGlass ? moldOpacity * 0.72 : 1.0;
+      moldZirconMat.depthWrite = !isMoldGlass;
+
       // Stage 6 Boring Bar
       if (boringActive) {
         boringGroup.visible = true;
         boringGroup.position.x = -7.8 + boringTravel * 4.2;
-        cutterHead.rotation.x += 12 * dt;
+        cutterHead.rotation.x += 12 * effDt;
         const remainingDross = Math.max(0.01, 1 - boringTravel);
         drossLower.visible = remainingDross > 0.04;
         drossUpper.visible = !showCutaway && remainingDross > 0.04;
@@ -742,7 +861,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         const cutX = boringGroup.position.x + 2.42;
         const pos = chipGeo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < CHIP_N; i++) {
-          const ph = (now * 0.004 + i * 0.37) % 1;
+          const ph = (simSec * 4.0 + i * 0.37) % 1;
           const ang = i * 2.39;
           pos.setXYZ(
             i,
@@ -764,88 +883,98 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         chipPoints.visible = false;
       }
 
-      // Physical Studio PBR vs FLIR Ironbow
+      // Calibrated Foundry Studio PBR vs FLIR Ironbow
       if (flir) {
         const tNormCopper = (copperTempC - 180) / 1020;
         const tNormMold = (moldTempC - 120) / 1020;
         const tNormInner = Math.min(1, tNormCopper + (effSt === 'solidify' ? 0.14 : 0.05));
         flirColor(tNormCopper, tmpC1);
         copperOuterMat.color.copy(tmpC1);
-        copperOuterMat.emissive.copy(tmpC1).multiplyScalar(0.55);
+        copperOuterMat.emissive.copy(tmpC1).multiplyScalar(0.5);
         copperOuterMat.metalness = 0.12;
         copperOuterMat.roughness = 0.82;
 
         flirColor(tNormInner, tmpC2);
         drossInnerMat.color.copy(tmpC2);
-        drossInnerMat.emissive.copy(tmpC2).multiplyScalar(0.65);
+        drossInnerMat.emissive.copy(tmpC2).multiplyScalar(0.58);
 
         flirColor(tNormMold, tmpC2);
         moldOuterMat.color.copy(tmpC2);
-        moldOuterMat.emissive.copy(tmpC2).multiplyScalar(0.35);
+        moldOuterMat.emissive.copy(tmpC2).multiplyScalar(0.32);
         moldOuterMat.metalness = 0.18;
-        moltenPointLight.intensity = 0.5;
+        moltenPointLight.intensity = 0.45;
       } else {
         copperThermalColor(copperTempC, c.alloy.colorHex, tmpC1, tmpC2);
         copperOuterMat.color.copy(tmpC1);
         copperOuterMat.emissive.copy(tmpC2);
-        copperOuterMat.metalness = copperTempC > 1050 ? 0.28 : 0.88;
-        copperOuterMat.roughness = copperTempC > 1050 ? 0.22 : 0.24;
+        copperOuterMat.metalness = copperTempC > 1050 ? 0.28 : 0.86;
+        copperOuterMat.roughness = copperTempC > 1050 ? 0.24 : 0.28;
 
         if (copperTempC > 560) {
-          drossInnerMat.color.copy(tmpC1).multiplyScalar(0.84);
-          drossInnerMat.emissive.copy(tmpC2).multiplyScalar(0.75);
+          drossInnerMat.color.copy(tmpC1).multiplyScalar(0.82);
+          drossInnerMat.emissive.copy(tmpC2).multiplyScalar(0.68);
         } else {
-          drossInnerMat.color.setHex(0x735c4b);
+          drossInnerMat.color.setHex(0x624d3e);
           drossInnerMat.emissive.setRGB(0, 0, 0);
         }
 
-        moldOuterMat.color.setHex(0x94a3b5);
+        moldOuterMat.color.setHex(0x7c8999);
         moldOuterMat.emissive.setRGB(
-          Math.max(0, (moldTempC - 260) / 800) * 0.45,
-          Math.max(0, (moldTempC - 350) / 1100) * 0.15,
+          Math.max(0, (moldTempC - 260) / 800) * 0.36,
+          Math.max(0, (moldTempC - 350) / 1100) * 0.12,
           0
         );
-        moldOuterMat.metalness = 0.88;
-        moltenPointLight.intensity = showTube && copperTempC > 650 ? ((copperTempC - 600) / 600) * 3.0 : pouringActive ? 2.6 : 0.4;
+        moldOuterMat.metalness = 0.85;
+        moltenPointLight.intensity =
+          showTube && copperTempC > 650 ? ((copperTempC - 600) / 600) * 2.1 : pouringActive ? 1.85 : 0.35;
       }
 
       // 3D Water-Spray Cooling Jacket mist scaled by Cooling Water Flow (10 -> 120 L/min)
       mistPoints.visible = quenchActive;
       if (quenchActive) {
         const flowNorm = Math.max(0.2, Math.min(1.6, c.coolingWaterFlowLpm / 45));
-        mistMat.opacity = Math.min(0.95, 0.35 + flowNorm * 0.42);
-        mistMat.size = 0.068 + flowNorm * 0.032;
+        mistMat.opacity = Math.min(0.92, 0.34 + flowNorm * 0.4);
+        mistMat.size = 0.066 + flowNorm * 0.03;
         const pos = mistGeo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < MIST_N; i++) {
-          mistPhase[i] = (mistPhase[i] + dt * (1.1 + flowNorm * 1.15)) % 1;
+          mistPhase[i] = (mistPhase[i] + effDt * (1.1 + flowNorm * 1.15)) % 1;
           const ph = mistPhase[i];
           const r = 0.88 - ph * 0.26;
           const ang = mistBaseAngle[i];
-          const spreadX = (Math.sin(i * 4.1) * 0.18) * ph;
+          const spreadX = Math.sin(i * 4.1) * 0.18 * ph;
           pos.setXYZ(i, ringXs[mistRingIdx[i]] + spreadX, MOLD_Y + Math.sin(ang) * r, Math.cos(ang) * r);
         }
         pos.needsUpdate = true;
       }
 
-      // Live Defect 1: Raining + Porosity pits (GF_ID < 60 G)
-      const rainingNow = c.defects.raining && (effSt === 'pour' || (effSt === 'solidify' && effP < 0.75) || isSplit);
-      rainPoints.visible = rainingNow;
+      // Live Defect 1: 3D Molten Teardrop Streaks + Deep Porosity Craters (GF_ID < 60 G)
+      const rainingNow = c.defects.raining && (effSt === 'pour' || (effSt === 'solidify' && effP < 0.78) || isSplit);
+      rainMesh.visible = rainingNow;
       porosityGroup.visible = c.defects.raining && showTube;
       if (rainingNow) {
-        const pos = rainGeo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < RAIN_N; i++) {
-          let y = pos.getY(i) - rainSpeed[i];
-          if (y < MOLD_Y - 0.42) {
-            y = MOLD_Y + 0.41;
-            pos.setX(i, (Math.random() - 0.5) * (MOLD_LEN - 0.4) * tubeFillFrac);
-            pos.setZ(i, (Math.random() - 0.5) * 0.45);
+          if (effDt > 0) {
+            rainVy[i] += 2.6 * effDt;
+            rainY[i] -= rainVy[i] * effDt;
+            rainZ[i] += rainVz[i] * effDt;
+            if (rainY[i] < MOLD_Y - 0.43) {
+              rainY[i] = MOLD_Y + 0.41;
+              rainX[i] = (Math.random() - 0.5) * (MOLD_LEN - 0.55) * Math.max(0.3, tubeFillFrac);
+              rainZ[i] = (Math.random() - 0.5) * 0.42;
+              rainVy[i] = 0.35 + Math.random() * 0.55;
+            }
           }
-          pos.setY(i, y);
+          const stretch = 0.9 + Math.min(1.6, rainVy[i] * 0.55);
+          rainDummy.position.set(rainX[i], rainY[i], rainZ[i]);
+          rainDummy.rotation.set(rainVz[i] * 0.4, 0, 0);
+          rainDummy.scale.set(rainScale[i] * 0.85, rainScale[i] * stretch, rainScale[i] * 0.85);
+          rainDummy.updateMatrix();
+          rainMesh.setMatrixAt(i, rainDummy.matrix);
         }
-        pos.needsUpdate = true;
+        rainMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // Live Defect 2: Longitudinal Hot Tearing Cracks (GF_OD > 100 G)
+      // Live Defect 2: Jagged Glowing Longitudinal Hot Tearing Fissures (GF_OD > 100 G)
       crackGroup.visible = c.defects.hotTearing && (effSt === 'solidify' || effSt === 'extract' || effSt === 'boring' || isSplit);
     };
 
@@ -855,7 +984,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
       const {
@@ -863,6 +992,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         calc: c,
         stage: st,
         stageProgress: p,
+        frozen,
         flirMode: flir,
         cutaway: cut,
         cameraPreset: preset,
@@ -873,8 +1003,38 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         compInputs,
         compCalc,
         tourStep,
+        zoomAction,
       } = propsRef.current;
 
+      const effDt = frozen ? 0 : rawDt;
+      simTimeSec += effDt;
+
+      // Handle explicit Zoom In / Zoom Out button triggers (works BOTH in free-orbit and during Auto Tour!)
+      if (zoomAction && zoomAction.seq !== lastZoomSeq) {
+        lastZoomSeq = zoomAction.seq;
+        const mult = zoomAction.dir > 0 ? 0.84 : 1.18;
+        userZoomFactor = Math.max(0.45, Math.min(2.2, userZoomFactor * mult));
+        if (!camGoal.active) {
+          tmpCamOffset.copy(camera.position).sub(controls.target);
+          const nextDist = Math.max(controls.minDistance, Math.min(controls.maxDistance, tmpCamOffset.length() * mult));
+          tmpCamOffset.setLength(nextDist);
+          camera.position.copy(controls.target).add(tmpCamOffset);
+        }
+      }
+
+      // Detect Split-Screen activation or comparison RPM change -> defect macro zoom + reset Slow-Mo!
+      if (splitMode !== lastSplitMode || (splitMode && compInputs.rpm !== lastCompRpm)) {
+        lastSplitMode = splitMode;
+        lastCompRpm = compInputs.rpm;
+        splitSlowMoTimer = 0;
+        if (splitMode && compCalc.hasCriticalDefect) {
+          camGoal.active = true;
+          camGoal.pos.set(0.65, 1.55, 3.55);
+          camGoal.target.set(0, 0.72, 0);
+        }
+      }
+
+      // Tour > Preset > Stage automatic camera glides
       if (tourStep !== lastTourStep) {
         lastTourStep = tourStep;
         if (tourStep !== null && tourStep < 3) {
@@ -883,12 +1043,22 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       } else if (preset !== lastPreset && tourStep === null) {
         lastPreset = preset;
         applyPreset(preset);
+      } else if (st !== lastStage && tourStep === null && !splitMode) {
+        lastStage = st;
+        applyStageCamera(st);
+      } else {
+        lastStage = st;
       }
 
+      // Smooth camera glide honoring independent userZoomFactor
       if (camGoal.active) {
-        camera.position.lerp(camGoal.pos, 0.065);
-        controls.target.lerp(camGoal.target, 0.065);
-        if (camera.position.distanceTo(camGoal.pos) < 0.03) camGoal.active = false;
+        tmpCamOffset.copy(camGoal.pos).sub(camGoal.target).multiplyScalar(userZoomFactor);
+        tmpScaledGoal.copy(camGoal.target).add(tmpCamOffset);
+        camera.position.lerp(tmpScaledGoal, 0.068);
+        controls.target.lerp(camGoal.target, 0.068);
+        if (tourStep === null && camera.position.distanceTo(tmpScaledGoal) < 0.03) {
+          camGoal.active = false;
+        }
       }
 
       const showCutaway = cut || preset === 'cutaway' || splitMode;
@@ -903,8 +1073,24 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
                 ? 0.25
                 : 1.0;
 
-      spinAngleMain += ((inp.rpm / 1116) * 14.0 * spinFrac) * dt;
-      spinAngleRef += ((refInputs.rpm / 1116) * 14.0 * (splitMode ? 1.0 : spinFrac)) * dt;
+      // Progressive Slow-Motion curve for Split-Screen comparison defect (1.0 -> 0.18 -> 0.0 over ~4.2s)
+      let compSlowMo = 1.0;
+      if (splitMode && compCalc.hasCriticalDefect) {
+        if (!frozen) splitSlowMoTimer += rawDt;
+        if (splitSlowMoTimer < 1.3) {
+          compSlowMo = 1.0 - (splitSlowMoTimer / 1.3) * 0.75;
+        } else if (splitSlowMoTimer < 3.1) {
+          compSlowMo = 0.25 - ((splitSlowMoTimer - 1.3) / 1.8) * 0.18;
+        } else if (splitSlowMoTimer < 4.2) {
+          compSlowMo = Math.max(0, 0.07 * (1 - (splitSlowMoTimer - 3.1) / 1.1));
+        } else {
+          compSlowMo = 0;
+        }
+      }
+
+      spinAngleMain += (inp.rpm / 1116) * 14.0 * spinFrac * effDt;
+      spinAngleRef += (refInputs.rpm / 1116) * 14.0 * (splitMode ? 1.0 : spinFrac) * effDt;
+      spinAngleComp += (compInputs.rpm / 1116) * 14.0 * (splitMode ? 1.0 : spinFrac) * effDt * compSlowMo;
 
       controls.update();
 
@@ -914,22 +1100,22 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       if (!splitMode) {
         renderer.setScissorTest(false);
         renderer.setViewport(0, 0, w, h);
-        applyMachineState(inp, c, st, p, flir, showCutaway, spinAngleMain, now, dt, false);
+        applyMachineState(inp, c, st, p, flir, showCutaway, spinAngleMain, simTimeSec, effDt, false);
         renderer.render(scene, camera);
       } else {
-        // Dual-scissor synchronized split-screen render!
+        // Dual-scissor synchronized split-screen render (Golden Reference Left vs Slow-Mo Defect Right)
         const splitPx = Math.max(1, Math.min(w - 1, Math.round((splitPercent / 100) * w)));
         renderer.setScissorTest(true);
         renderer.setViewport(0, 0, w, h);
 
         // LEFT HALF: Golden Reference (75 G / 1116 RPM)
         renderer.setScissor(0, 0, splitPx, h);
-        applyMachineState(refInputs, refCalc, st, p, flir, true, spinAngleRef, now, dt, true);
+        applyMachineState(refInputs, refCalc, st, p, flir, true, spinAngleRef, simTimeSec, effDt, true);
         renderer.render(scene, camera);
 
-        // RIGHT HALF: Comparison Run (defaults to 40 G Low -> visible Raining & porosity!)
+        // RIGHT HALF: Comparison Run (defaults to 40 G Low -> progressive slow-motion Raining & porosity!)
         renderer.setScissor(splitPx, 0, w - splitPx, h);
-        applyMachineState(compInputs, compCalc, st, p, flir, true, spinAngleMain * (compInputs.rpm / Math.max(1, inp.rpm)), now, dt, true);
+        applyMachineState(compInputs, compCalc, st, p, flir, true, spinAngleComp, simTimeSec, effDt * compSlowMo, true);
         renderer.render(scene, camera);
 
         renderer.setScissorTest(false);
@@ -941,8 +1127,8 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-      renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
       studio.dispose();

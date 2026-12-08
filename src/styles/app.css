@@ -1454,3 +1454,147 @@ table.data-table tbody tr.selected td {
     overflow: visible !important;
   }
 }
+
+/* ===== PHASE A: SIDE NAVIGATION DRAWER (☰), SECRET DOT (.) & UNIFIED CONTROLS PANEL ===== */
+.nav-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(5, 5, 8, 0.62);
+  backdrop-filter: blur(5px);
+}
+
+.nav-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(300px, 84vw);
+  z-index: 85;
+  background: var(--bg-subtle);
+  border-right: 1px solid var(--border-strong);
+  box-shadow: 16px 0 48px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+  gap: 0.45rem;
+}
+
+.nav-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 0.85rem;
+  margin-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.nav-drawer-item {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0.72rem 0.85rem;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 0.88rem;
+  gap: 0.65rem;
+}
+
+.nav-drawer-item:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.nav-drawer-item[aria-selected="true"] {
+  background: var(--copper-soft);
+  border-color: color-mix(in srgb, var(--copper) 48%, transparent);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.nav-drawer-item[aria-selected="true"] .tab-num {
+  color: var(--copper-bright);
+}
+
+.secret-dot-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.secret-dot-btn {
+  width: 18px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  opacity: 0.48;
+  font-size: 1.15rem;
+  line-height: 1;
+  font-weight: 800;
+  border-radius: 6px;
+}
+
+.secret-dot-btn:hover {
+  opacity: 0.9;
+  background: transparent;
+  border: none;
+}
+
+.secret-dot-btn.armed {
+  color: var(--copper-bright);
+  opacity: 0.95;
+}
+
+.secret-dot-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 90;
+  width: 235px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  padding: 0.75rem;
+  box-shadow: var(--shadow);
+  direction: rtl;
+  font-family: var(--font-ar);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.controls-popover {
+  position: absolute;
+  top: 3.35rem;
+  right: 0.9rem;
+  z-index: 12;
+  width: min(315px, calc(100% - 1.8rem));
+  background: var(--glass-strong);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 13px;
+  padding: 0.85rem;
+  box-shadow: var(--shadow);
+  color: #f4f4f6;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  pointer-events: auto;
+}
+
+.controls-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.controls-popover-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}

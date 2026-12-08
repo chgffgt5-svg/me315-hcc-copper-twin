@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { DefenseDrawer } from './components/DefenseDrawer';
-import { HeaderBar } from './components/HeaderBar';
+import { HeaderBar, SecretTriggerMode } from './components/HeaderBar';
 import { MillTestReportModal } from './components/MillTestReportModal';
 import { ProcessCompareModal } from './components/ProcessCompareModal';
 import { ReferencePopover } from './components/ReferencePopover';
@@ -44,13 +44,17 @@ export const App: React.FC = () => {
   const [compareOpen, setCompareOpen] = useState(false);
   const [mtrOpen, setMtrOpen] = useState(false);
 
-  // Secret Arabic Defense Mode (Shift + D or triple-click HCC emblem; Esc to exit)
+  // Secret Arabic Defense Mode:
+  // - secretEnabled: armed via 3 clicks on '.' after PDF (or Shift+D)
+  // - secretTrigger: 'double' (default — zero conflict with normal clicks!) or 'single'
+  // - defenseOpen: whether the Arabic drawer is currently visible
+  const [secretEnabled, setSecretEnabled] = useState(false);
+  const [secretTrigger, setSecretTrigger] = useState<SecretTriggerMode>('double');
   const [defenseOpen, setDefenseOpen] = useState(false);
   const [defenseKey, setDefenseKey] = useState<string>('rpm');
 
   const calc = useMemo(() => computeHCCProcess(inputs), [inputs]);
 
-  // Compute live Hydrostatic Test Result for both S7 Station and Official MTR Certificate
   const hydroContext = useMemo(() => {
     let targetInputs = inputs;
     let label = `Live Run (${calc.gfOd.toFixed(0)} G)`;
@@ -88,25 +92,72 @@ export const App: React.FC = () => {
   }, [fontScale]);
 
   useEffect(() => {
-    document.body.classList.toggle('defense-mode', defenseOpen);
-  }, [defenseOpen]);
+    document.body.classList.toggle('defense-mode', secretEnabled && defenseOpen);
+  }, [secretEnabled, defenseOpen]);
 
-  // 100% UNIVERSAL SECRET DEFENSE MODE INTERCEPTOR:
-  // Whenever Arabic Secret Mode is active, clicking ANY [data-inspect] element anywhere on screen
-  // immediately updates the Arabic Defense Drawer (while keeping sliders & controls functional!).
+  // 100% ZERO-CONFLICT SECRET DEFENSE INTERCEPTOR:
+  // - In 'double' mode: single clicks operate the entire dashboard normally! Double-clicking ANY [data-inspect] opens Arabic explanation.
+  // - In 'single' mode: clicking ANY [data-inspect] opens/updates the Arabic drawer immediately.
   useEffect(() => {
-    if (!defenseOpen) return;
-    const onAnyPointerDown = (e: PointerEvent) => {
+    if (!secretEnabled) return;
+
+    if (secretTrigger === 'single') {
+      const onSingle = (e: PointerEvent) => {
+        const target = e.target as HTMLElement | null;
+        if (!target || target.closest('.defense-drawer') || target.closest('.secret-dot-wrap')) return;
+        const inspectEl = target.closest<HTMLElement>('[data-inspect]');
+        if (inspectEl?.dataset.inspect) {
+          setDefenseKey(inspectEl.dataset.inspect);
+          setDefenseOpen(true);
+          setRefKey(null);
+        }
+      };
+      document.addEventListener('pointerdown', onSingle, true);
+      return () => document.removeEventListener('pointerdown', onSingle, true);
+    }
+
+    // Default 'double' mode: dblclick on desktop + rapid double-tap on mobile touch
+    let lastTapTime = 0;
+    let lastTapKey = '';
+
+    const onDblClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!target || target.closest('.defense-drawer')) return;
+      if (!target || target.closest('.defense-drawer') || target.closest('.secret-dot-wrap')) return;
       const inspectEl = target.closest<HTMLElement>('[data-inspect]');
       if (inspectEl?.dataset.inspect) {
+        e.preventDefault();
         setDefenseKey(inspectEl.dataset.inspect);
+        setDefenseOpen(true);
+        setRefKey(null);
       }
     };
-    document.addEventListener('pointerdown', onAnyPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onAnyPointerDown, true);
-  }, [defenseOpen]);
+
+    const onTouchEnd = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || target.closest('.defense-drawer') || target.closest('.secret-dot-wrap')) return;
+      const inspectEl = target.closest<HTMLElement>('[data-inspect]');
+      const key = inspectEl?.dataset.inspect;
+      if (!key) return;
+      const now = Date.now();
+      if (key === lastTapKey && now - lastTapTime < 380) {
+        lastTapTime = 0;
+        lastTapKey = '';
+        setDefenseKey(key);
+        setDefenseOpen(true);
+        setRefKey(null);
+      } else {
+        lastTapTime = now;
+        lastTapKey = key;
+      }
+    };
+
+    document.addEventListener('dblclick', onDblClick, true);
+    document.addEventListener('touchend', onTouchEnd, { passive: true, capture: true });
+    return () => {
+      document.removeEventListener('dblclick', onDblClick, true);
+      document.removeEventListener('touchend', onTouchEnd, true);
+    };
+  }, [secretEnabled, secretTrigger]);
 
   // Global keyboard shortcuts: Shift+D toggles Secret Defense Mode, Esc closes overlays
   useEffect(() => {
@@ -116,7 +167,11 @@ export const App: React.FC = () => {
       if (!inField && e.shiftKey && (e.key === 'D' || e.key === 'd' || e.code === 'KeyD')) {
         e.preventDefault();
         setRefKey(null);
-        setDefenseOpen((prev) => !prev);
+        setSecretEnabled((prev) => {
+          const next = !prev;
+          setDefenseOpen(next);
+          return next;
+        });
       } else if (e.key === 'Escape') {
         if (refKey) setRefKey(null);
         else if (mtrOpen) setMtrOpen(false);
@@ -146,13 +201,14 @@ export const App: React.FC = () => {
 
   const handleInspect = useCallback(
     (key: string) => {
-      if (defenseOpen) {
+      if (secretEnabled && (secretTrigger === 'single' || defenseOpen)) {
         setDefenseKey(key);
+        setDefenseOpen(true);
       } else {
         setRefKey(key);
       }
     },
-    [defenseOpen]
+    [secretEnabled, secretTrigger, defenseOpen]
   );
 
   const handleCycleTheme = useCallback(() => {
@@ -176,10 +232,14 @@ export const App: React.FC = () => {
         onExportPdf={handleExportPdf}
         onOpenCompare={() => setCompareOpen(true)}
         onOpenMtr={() => setMtrOpen(true)}
-        onToggleSecretDefense={() => {
-          setRefKey(null);
-          setDefenseOpen((prev) => !prev);
+        secretEnabled={secretEnabled}
+        secretTrigger={secretTrigger}
+        onSetSecretEnabled={(en) => {
+          setSecretEnabled(en);
+          if (!en) setDefenseOpen(false);
         }}
+        onSetSecretTrigger={setSecretTrigger}
+        onOpenSecretDrawer={() => setDefenseOpen(true)}
         calc={calc}
       />
 
@@ -234,7 +294,6 @@ export const App: React.FC = () => {
         </footer>
       </main>
 
-      {/* Normal-mode English "Why This Number?" Reference Popover */}
       <ReferencePopover
         inspectKey={refKey}
         inputs={inputs}
@@ -242,10 +301,8 @@ export const App: React.FC = () => {
         onClose={() => setRefKey(null)}
       />
 
-      {/* Academic HCC vs Continuous Casting Comparison Modal */}
       <ProcessCompareModal open={compareOpen} onClose={() => setCompareOpen(false)} />
 
-      {/* Feature 5: Official Mill Test Report (MTR) Certificate Modal */}
       <MillTestReportModal
         open={mtrOpen}
         inputs={inputs}
@@ -255,7 +312,6 @@ export const App: React.FC = () => {
         onClose={() => setMtrOpen(false)}
       />
 
-      {/* Secret Arabic Defense Inspector Drawer (Shift + D or triple-click HCC emblem) */}
       <DefenseDrawer
         open={defenseOpen}
         selectedKey={defenseKey}
@@ -265,9 +321,16 @@ export const App: React.FC = () => {
         onClose={() => setDefenseOpen(false)}
       />
 
-      {defenseOpen && (
-        <div className="secret-pill no-print">
-          <ShieldCheck size={14} /> وضع الشرح السري نشط · المس أي مربع أو زر أو جزء 3D · Esc للإغلاق
+      {secretEnabled && !defenseOpen && (
+        <div
+          className="secret-pill no-print"
+          style={{ cursor: 'pointer' }}
+          onClick={() => setDefenseOpen(true)}
+        >
+          <ShieldCheck size={14} />
+          {secretTrigger === 'double'
+            ? 'الوضع السري نشط (ضغطتين على أي عنصر للشرح)'
+            : 'الوضع السري نشط (ضغطة واحدة على أي عنصر للشرح)'}
         </div>
       )}
     </>
