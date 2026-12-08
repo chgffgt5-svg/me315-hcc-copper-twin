@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeHCCProcess, DEFAULT_INPUTS, rpmForGfactor, validateInputs } from './physics';
+import {
+  computeHCCProcess,
+  DEFAULT_INPUTS,
+  evaluateHydrostaticTest,
+  rpmForGfactor,
+  validateInputs,
+} from './physics';
 
 describe('ME315 HCC Copper Physics Engine (Standards Verification)', () => {
   it('computes exact ASTM B88 4-inch UNS C12200 baseline without defects', () => {
@@ -79,5 +85,31 @@ describe('ME315 HCC Copper Physics Engine (Standards Verification)', () => {
     expect(validateInputs(DEFAULT_INPUTS)).toBe('');
     expect(validateInputs({ ...DEFAULT_INPUTS, tPourC: 900 })).toContain('Pouring temperature');
     expect(validateInputs({ ...DEFAULT_INPUTS, rpm: 50 })).toContain('Mold speed');
+  });
+
+  it('couples cooling water jacket flow (L/min) to Chvorinov solidification and radial heat flux', () => {
+    const lowFlow = computeHCCProcess({ ...DEFAULT_INPUTS, coolingWaterFlowLpm: 15 });
+    const nomFlow = computeHCCProcess({ ...DEFAULT_INPUTS, coolingWaterFlowLpm: 45 });
+    const highFlow = computeHCCProcess({ ...DEFAULT_INPUTS, coolingWaterFlowLpm: 110 });
+
+    expect(highFlow.radialHeatFluxKwM2).toBeGreaterThan(nomFlow.radialHeatFluxKwM2);
+    expect(nomFlow.radialHeatFluxKwM2).toBeGreaterThan(lowFlow.radialHeatFluxKwM2);
+    expect(highFlow.tSolidS).toBeLessThan(nomFlow.tSolidS);
+    expect(lowFlow.tSolidS).toBeGreaterThan(nomFlow.tSolidS);
+  });
+
+  it('passes ASTM B88 hydrostatic test at 75 G and fails with porosity leakage above 12 Bar at 40 G', () => {
+    const refCalc = computeHCCProcess(DEFAULT_INPUTS);
+    const passRes = evaluateHydrostaticTest(DEFAULT_INPUTS, refCalc, 40);
+    expect(passRes.status).toBe('PASS');
+    expect(passRes.leaking).toBe(false);
+    expect(passRes.effectiveBar).toBeCloseTo(40, 1);
+
+    const lowInputs = { ...DEFAULT_INPUTS, rpm: 815 }; // ~40 G OD / ~33 G ID
+    const lowCalc = computeHCCProcess(lowInputs);
+    const failRes = evaluateHydrostaticTest(lowInputs, lowCalc, 25);
+    expect(failRes.status).toBe('FAIL_POROSITY');
+    expect(failRes.leaking).toBe(true);
+    expect(failRes.effectiveBar).toBeLessThan(12);
   });
 });

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { FileDown, GitCompareArrows, Palette, ZoomIn, ZoomOut } from 'lucide-react';
+import { FileCheck2, FileDown, GitCompareArrows, Palette, ZoomIn, ZoomOut } from 'lucide-react';
 import { ComputedProcess, SpaceId, ThemeId } from '../engine/types';
 
 interface HeaderBarProps {
@@ -11,16 +11,17 @@ interface HeaderBarProps {
   onFontScale: (pct: number) => void;
   onExportPdf: () => void;
   onOpenCompare: () => void;
+  onOpenMtr: () => void;
   onToggleSecretDefense: () => void;
   calc: ComputedProcess;
 }
 
-const SPACES: { id: SpaceId; num: string; label: string }[] = [
-  { id: 'factory', num: '01', label: 'Factory Line 3D' },
-  { id: 'cad', num: '02', label: 'Tube CAD & Grain' },
-  { id: 'solver', num: '03', label: 'Equation Solver' },
-  { id: 'alloys', num: '04', label: 'Alloy Directory' },
-  { id: 'verdict', num: '05', label: 'Verdict & Report' },
+const SPACES: { id: SpaceId; num: string; label: string; inspect: string }[] = [
+  { id: 'factory', num: '01', label: 'Factory Line 3D', inspect: 'part_mold' },
+  { id: 'cad', num: '02', label: 'Tube CAD & Grain', inspect: 'do_fin' },
+  { id: 'solver', num: '03', label: 'Equation Solver', inspect: 'rpm' },
+  { id: 'alloys', num: '04', label: 'Alloy Directory', inspect: 'alloy' },
+  { id: 'verdict', num: '05', label: 'Verdict & Report', inspect: 'verdict_banner' },
 ];
 
 const THEME_LABELS: Record<ThemeId, string> = {
@@ -38,6 +39,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onFontScale,
   onExportPdf,
   onOpenCompare,
+  onOpenMtr,
   onToggleSecretDefense,
   calc,
 }) => {
@@ -78,7 +80,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             >
               HCC
             </div>
-            <div className="brand-title">
+            <div className="brand-title" data-inspect="alloy">
               <h1>ME315 · Horizontal Centrifugal Casting</h1>
               <p>
                 {calc.alloy.name} · {calc.alloy.uns} · ASTM B88 4&Prime; Solar Header
@@ -87,12 +89,26 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
 
           <div className="header-tools">
-            <span className={`status-pill ${pillClass}`} aria-live="polite">
+            <span className={`status-pill ${pillClass}`} data-inspect="verdict_banner" aria-live="polite">
               <span className="dot" />
               {pillText}
             </span>
 
-            <button className="btn-sm" onClick={onOpenCompare} title="Compare HCC vs Continuous Casting vs Sand Casting">
+            <button
+              className="btn-sm"
+              data-inspect="mtr_report"
+              onClick={onOpenMtr}
+              title="Open Official Mill Test Report (ASTM B88 / EN 10204 3.1)"
+            >
+              <FileCheck2 size={14} /> MTR
+            </button>
+
+            <button
+              className="btn-sm"
+              data-inspect="process_compare"
+              onClick={onOpenCompare}
+              title="Compare HCC vs Continuous Casting vs Sand Casting"
+            >
               <GitCompareArrows size={14} /> Compare
             </button>
 
@@ -106,11 +122,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </button>
             </div>
 
-            <button className="btn-sm" onClick={onCycleTheme} title="Switch visual theme">
+            <button className="btn-sm" data-inspect="theme_switch" onClick={onCycleTheme} title="Switch visual theme">
               <Palette size={14} /> {THEME_LABELS[theme]}
             </button>
 
-            <button className="btn-primary btn-sm" onClick={onExportPdf} title="Print or Save A4 Engineering Report">
+            <button
+              className="btn-primary btn-sm"
+              data-inspect="pdf_export"
+              onClick={onExportPdf}
+              title="Print or Save A4 Engineering Report"
+            >
               <FileDown size={14} /> PDF
             </button>
           </div>
@@ -126,6 +147,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 role="tab"
                 aria-selected={activeSpace === sp.id}
                 className="tab-btn"
+                data-inspect={sp.inspect}
                 onClick={() => onSelectSpace(sp.id)}
               >
                 <span className="tab-num">{sp.num}</span> {sp.label}

@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { DefenseDrawer } from './components/DefenseDrawer';
 import { HeaderBar } from './components/HeaderBar';
+import { MillTestReportModal } from './components/MillTestReportModal';
 import { ProcessCompareModal } from './components/ProcessCompareModal';
 import { ReferencePopover } from './components/ReferencePopover';
-import { computeHCCProcess, DEFAULT_INPUTS } from './engine/physics';
+import { computeHCCProcess, DEFAULT_INPUTS, evaluateHydrostaticTest, rpmForGfactor } from './engine/physics';
 import { AlloySpec, ProcessInputs, SpaceId, ThemeId } from './engine/types';
 import { AlloySpace } from './spaces/AlloySpace';
-import { FactoryLineSpace } from './spaces/FactoryLineSpace';
+import { FactoryLineSpace, HydroTubeMode } from './spaces/FactoryLineSpace';
 import { SolverSpace } from './spaces/SolverSpace';
 import { TubeCadSpace } from './spaces/TubeCadSpace';
 import { VerdictSpace } from './spaces/VerdictSpace';
@@ -34,23 +35,45 @@ export const App: React.FC = () => {
     }
   });
 
-  // Normal-mode "Why This Number?" popover
+  // Hydrostatic Test Station state (shared live with Official Mill Test Report!)
+  const [hydroPressureBar, setHydroPressureBar] = useState<number>(25);
+  const [hydroTubeMode, setHydroTubeMode] = useState<HydroTubeMode>('comp40');
+
+  // Modals & Popovers
   const [refKey, setRefKey] = useState<string | null>(null);
-  // Process comparison modal (HCC vs Continuous Casting)
   const [compareOpen, setCompareOpen] = useState(false);
-  // Secret Arabic Defense Mode (Shift + D or triple-click brand emblem; Esc to exit)
+  const [mtrOpen, setMtrOpen] = useState(false);
+
+  // Secret Arabic Defense Mode (Shift + D or triple-click HCC emblem; Esc to exit)
   const [defenseOpen, setDefenseOpen] = useState(false);
   const [defenseKey, setDefenseKey] = useState<string>('rpm');
 
   const calc = useMemo(() => computeHCCProcess(inputs), [inputs]);
 
-  // Apply theme & text scale to document root
+  // Compute live Hydrostatic Test Result for both S7 Station and Official MTR Certificate
+  const hydroContext = useMemo(() => {
+    let targetInputs = inputs;
+    let label = `Live Run (${calc.gfOd.toFixed(0)} G)`;
+    if (hydroTubeMode === 'ref75') {
+      targetInputs = { ...inputs, rpm: Math.round(rpmForGfactor(75, calc.doCastMm)), dSpoutMm: 22 };
+      label = 'Reference Tube (75 G)';
+    } else if (hydroTubeMode === 'comp40') {
+      targetInputs = { ...inputs, rpm: Math.round(rpmForGfactor(40, calc.doCastMm)), dSpoutMm: 22 };
+      label = 'Comparison Tube (40 G Low)';
+    }
+    const targetCalc = computeHCCProcess(targetInputs);
+    return {
+      result: evaluateHydrostaticTest(targetInputs, targetCalc, hydroPressureBar),
+      label,
+    };
+  }, [inputs, calc.doCastMm, calc.gfOd, hydroTubeMode, hydroPressureBar]);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
       localStorage.setItem('me315_hcc_theme', theme);
     } catch {
-      /* offline private mode safe */
+      /* offline safe */
     }
   }, [theme]);
 
@@ -68,6 +91,23 @@ export const App: React.FC = () => {
     document.body.classList.toggle('defense-mode', defenseOpen);
   }, [defenseOpen]);
 
+  // 100% UNIVERSAL SECRET DEFENSE MODE INTERCEPTOR:
+  // Whenever Arabic Secret Mode is active, clicking ANY [data-inspect] element anywhere on screen
+  // immediately updates the Arabic Defense Drawer (while keeping sliders & controls functional!).
+  useEffect(() => {
+    if (!defenseOpen) return;
+    const onAnyPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || target.closest('.defense-drawer')) return;
+      const inspectEl = target.closest<HTMLElement>('[data-inspect]');
+      if (inspectEl?.dataset.inspect) {
+        setDefenseKey(inspectEl.dataset.inspect);
+      }
+    };
+    document.addEventListener('pointerdown', onAnyPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onAnyPointerDown, true);
+  }, [defenseOpen]);
+
   // Global keyboard shortcuts: Shift+D toggles Secret Defense Mode, Esc closes overlays
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -79,13 +119,14 @@ export const App: React.FC = () => {
         setDefenseOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
         if (refKey) setRefKey(null);
+        else if (mtrOpen) setMtrOpen(false);
         else if (compareOpen) setCompareOpen(false);
         else if (defenseOpen) setDefenseOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [refKey, compareOpen, defenseOpen]);
+  }, [refKey, mtrOpen, compareOpen, defenseOpen]);
 
   const handlePatchInputs = useCallback((patch: Partial<ProcessInputs>) => {
     setInputs((prev) => ({ ...prev, ...patch }));
@@ -134,6 +175,7 @@ export const App: React.FC = () => {
         onFontScale={(pct) => setFontScale(Math.max(90, Math.min(160, pct)))}
         onExportPdf={handleExportPdf}
         onOpenCompare={() => setCompareOpen(true)}
+        onOpenMtr={() => setMtrOpen(true)}
         onToggleSecretDefense={() => {
           setRefKey(null);
           setDefenseOpen((prev) => !prev);
@@ -146,6 +188,11 @@ export const App: React.FC = () => {
           <FactoryLineSpace
             inputs={inputs}
             calc={calc}
+            hydroPressureBar={hydroPressureBar}
+            onHydroPressureChange={setHydroPressureBar}
+            hydroTubeMode={hydroTubeMode}
+            onHydroTubeModeChange={setHydroTubeMode}
+            hydroResult={hydroContext.result}
             onPatchInputs={handlePatchInputs}
             onResetDefaults={handleResetDefaults}
             onInspect={handleInspect}
@@ -176,6 +223,7 @@ export const App: React.FC = () => {
             inputs={inputs}
             calc={calc}
             onExportPdf={handleExportPdf}
+            onOpenMtr={() => setMtrOpen(true)}
             onInspect={handleInspect}
           />
         )}
@@ -197,6 +245,16 @@ export const App: React.FC = () => {
       {/* Academic HCC vs Continuous Casting Comparison Modal */}
       <ProcessCompareModal open={compareOpen} onClose={() => setCompareOpen(false)} />
 
+      {/* Feature 5: Official Mill Test Report (MTR) Certificate Modal */}
+      <MillTestReportModal
+        open={mtrOpen}
+        inputs={inputs}
+        calc={calc}
+        hydroResult={hydroContext.result}
+        hydroSourceLabel={hydroContext.label}
+        onClose={() => setMtrOpen(false)}
+      />
+
       {/* Secret Arabic Defense Inspector Drawer (Shift + D or triple-click HCC emblem) */}
       <DefenseDrawer
         open={defenseOpen}
@@ -209,7 +267,7 @@ export const App: React.FC = () => {
 
       {defenseOpen && (
         <div className="secret-pill no-print">
-          <ShieldCheck size={14} /> وضع الشرح السري نشط · المس أي رقم أو جزء 3D · Esc للإغلاق
+          <ShieldCheck size={14} /> وضع الشرح السري نشط · المس أي مربع أو زر أو جزء 3D · Esc للإغلاق
         </div>
       )}
     </>

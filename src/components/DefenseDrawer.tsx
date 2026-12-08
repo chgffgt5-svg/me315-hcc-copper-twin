@@ -34,7 +34,7 @@ export const DefenseDrawer: React.FC<DefenseDrawerProps> = ({
             <ShieldCheck size={16} /> وضع الشرح والمناقشة السري (ME315)
           </div>
           <div style={{ fontSize: '0.74rem', color: 'var(--ink-dim)', marginTop: '0.18rem' }}>
-            اضغط على أي رقم أو جزء 3D لعرض ميثاقه فوراً · Esc للإغلاق
+            المس أي مربع أو زر أو شريط أو جزء 3D في الشاشة لعرض شرحه فوراً · Esc للإغلاق
           </div>
         </div>
         <button className="btn-icon" onClick={onClose} aria-label="إغلاق الوضع السري">
@@ -48,7 +48,7 @@ export const DefenseDrawer: React.FC<DefenseDrawerProps> = ({
           style={{ flex: 1 }}
           onClick={() => setTab('charter')}
         >
-          <BookMarked size={14} /> ميثاق العنصر المحدد
+          <BookMarked size={14} /> شرح العنصر ({allEntries.length})
         </button>
         <button
           className={`btn-sm ${tab === 'qa' ? 'btn-primary' : 'btn-subtle'}`}
@@ -62,7 +62,7 @@ export const DefenseDrawer: React.FC<DefenseDrawerProps> = ({
       {tab === 'charter' ? (
         <div className="defense-body">
           <label style={{ fontSize: '0.78rem', color: 'var(--ink-dim)', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-            <span>تبديل سريع لأي عنصر في الداشبورد أو الماكينة 3D:</span>
+            <span>تبديل سريع لأي مربع أو زر أو جزء 3D ({allEntries.length} عنصر مغطى 100%):</span>
             <select value={entry.key} onChange={(e) => onSelectKey(e.target.value)}>
               {allEntries.map((item) => (
                 <option key={item.key} value={item.key}>
@@ -75,8 +75,19 @@ export const DefenseDrawer: React.FC<DefenseDrawerProps> = ({
           <div className="term-box">ترجمة المصطلح: {entry.arTerm}</div>
 
           <div className="defense-block">
-            <h4>1. القيمة الحية الحالية والقانون</h4>
-            <div className="ltr-code" style={{ marginBottom: '0.4rem', color: 'var(--copper-bright)', fontWeight: 700 }}>
+            <h4>1. ما هو هذا المربع / العنصر؟</h4>
+            <p>{entry.arWhat}</p>
+          </div>
+
+          <div className="defense-block">
+            <h4>2. ما وظيفته في خط الإنتاج؟</h4>
+            <p>{entry.arWhy}</p>
+          </div>
+
+          <div className="defense-block">
+            <h4>3. على ماذا يعتمد / ما قانونه؟</h4>
+            <p style={{ marginBottom: '0.45rem' }}>{entry.arDependsOn}</p>
+            <div className="ltr-code" style={{ marginBottom: '0.35rem', color: 'var(--copper-bright)', fontWeight: 700 }}>
               {entry.liveValue(inputs, calc)}
             </div>
             <div className="ltr-code" style={{ marginBottom: '0.35rem' }}>
@@ -88,28 +99,13 @@ export const DefenseDrawer: React.FC<DefenseDrawerProps> = ({
           </div>
 
           <div className="defense-block">
-            <h4>2. ما هو هذا العنصر؟ (التعريف المبسط)</h4>
-            <p>{entry.arWhat}</p>
-          </div>
-
-          <div className="defense-block">
-            <h4>3. لماذا أضفناه واخترناه؟ وما فائدته؟</h4>
-            <p>{entry.arWhy}</p>
-          </div>
-
-          <div className="defense-block">
-            <h4>4. على ماذا يعتمد؟</h4>
-            <p>{entry.arDependsOn}</p>
-          </div>
-
-          <div className="defense-block">
-            <h4>5. ماذا يحدث لو غيّرناه أمام الدكتور؟</h4>
+            <h4>4. ماذا يحدث لو غيّرناه؟</h4>
             <p>{entry.arWhatIf}</p>
           </div>
 
           <div className="defense-block">
-            <h4>6. النطاق القياسي والمرجع الرسمي المعتمد</h4>
-            <div className="ltr-code" style={{ marginBottom: '0.35rem' }}>
+            <h4>المرجع الرسمي والنطاق القياسي</h4>
+            <div className="ltr-code" style={{ marginBottom: '0.3rem' }}>
               {entry.enRange}
             </div>
             <div className="ltr-code" style={{ color: 'var(--copper-bright)' }}>

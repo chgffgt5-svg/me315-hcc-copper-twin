@@ -167,7 +167,7 @@ export const MicrostructureCard: React.FC<MicrostructureCardProps> = ({ calc, on
   }, [calc.gfOd]);
 
   return (
-    <div className="surface-card" data-inspect="gf_od" onClick={() => onInspect('gf_od')} style={{ cursor: 'pointer' }}>
+    <div className="surface-card" data-inspect="microstructure" onClick={() => onInspect('microstructure')} style={{ cursor: 'pointer' }}>
       <div className="surface-head">
         <div>
           <div className="eyebrow">Schematic Metallographic Model · ASM Vol. 9 &amp; 15</div>

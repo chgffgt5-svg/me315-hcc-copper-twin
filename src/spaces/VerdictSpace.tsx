@@ -1,15 +1,16 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2, FileDown, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileCheck2, FileDown, XCircle } from 'lucide-react';
 import { ComputedProcess, ProcessInputs } from '../engine/types';
 
 interface VerdictSpaceProps {
   inputs: ProcessInputs;
   calc: ComputedProcess;
   onExportPdf: () => void;
+  onOpenMtr: () => void;
   onInspect: (key: string) => void;
 }
 
-export const VerdictSpace: React.FC<VerdictSpaceProps> = ({ inputs, calc, onExportPdf, onInspect }) => {
+export const VerdictSpace: React.FC<VerdictSpaceProps> = ({ inputs, calc, onExportPdf, onOpenMtr, onInspect }) => {
   const maxTime = Math.max(calc.tSolidS, calc.tPourS) * 1.15;
   const bannerStatus = calc.hasCriticalDefect ? 'bad' : calc.suitable ? 'ok' : 'warn';
 
@@ -20,13 +21,23 @@ export const VerdictSpace: React.FC<VerdictSpaceProps> = ({ inputs, calc, onExpo
           <div className="eyebrow">05 · Executive Assessment &amp; Citations</div>
           <h2>Engineering Verdict, Sensitivity &amp; Standards Register</h2>
         </div>
-        <button className="btn-primary btn-sm no-print" onClick={onExportPdf}>
-          <FileDown size={14} /> Print / Save A4 Report PDF
-        </button>
+        <div className="no-print" style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <button className="btn-sm btn-active" data-inspect="mtr_report" onClick={onOpenMtr}>
+            <FileCheck2 size={14} /> Mill Test Report (MTR)
+          </button>
+          <button className="btn-primary btn-sm" data-inspect="pdf_export" onClick={onExportPdf}>
+            <FileDown size={14} /> Print / Save A4 Report PDF
+          </button>
+        </div>
       </div>
 
       {/* Verdict Banner */}
-      <div className={`verdict-banner ${bannerStatus}`}>
+      <div
+        className={`verdict-banner ${bannerStatus}`}
+        data-inspect="verdict_banner"
+        onClick={() => onInspect('verdict_banner')}
+        style={{ cursor: 'pointer' }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           {bannerStatus === 'ok' && <CheckCircle2 size={24} color="var(--good)" />}
           {bannerStatus === 'warn' && <AlertTriangle size={24} color="var(--warn)" />}

@@ -9,7 +9,8 @@ export type CycleStageId =
   | 'pour'
   | 'solidify'
   | 'extract'
-  | 'boring';
+  | 'boring'
+  | 'hydro';
 
 export interface AlloySpec {
   id: string;
@@ -52,6 +53,19 @@ export interface ProcessInputs {
   hHeadMm: number; // 150 mm pouring basin metallostatic head
   hInterfaceW: number; // 1500 W/(m^2·K) zircon-coated H13 interfacial heat transfer coeff
   etaFurnace: number; // 0.65 induction furnace efficiency (ASM Vol. 15: 60-70%)
+  coolingWaterFlowLpm?: number; // External water-spray cooling jacket flow (default 45 L/min = 1.00× nominal)
+}
+
+export interface HydrostaticTestResult {
+  appliedBar: number;
+  effectiveBar: number;
+  astmProofBar: number; // ASTM B88 standard proof test pressure (25 Bar)
+  astmRatedBar: number; // Barlow formula P = 2*S*t / (D - 0.8*t)
+  hoopStressMpa: number; // Thin/thick wall hoop stress sigma = P*D / (2*t)
+  leakThresholdBar: number | null;
+  status: 'PASS' | 'FAIL_POROSITY' | 'FAIL_CRACK';
+  leaking: boolean;
+  reason: string;
 }
 
 export interface ProcessDefects {
@@ -125,8 +139,11 @@ export interface ComputedProcess {
   rpmFor75GOd: number;
   rpmFor100GOd: number;
   centrifugalPressureKpa: number;
-  // Solidification & Pouring (Chvorinov + Bernoulli)
+  // Solidification & Pouring (Chvorinov + Bernoulli + Water-Spray Jacket)
   superheatC: number;
+  coolingWaterFlowLpm: number;
+  effectiveHInterfaceW: number;
+  radialHeatFluxKwM2: number;
   aOuterCm2: number;
   modulusCm: number; // V_cast / A_outer
   tCondS: number; // Pure steel conduction term

@@ -490,6 +490,449 @@ export const INSPECTOR_KNOWLEDGE: Record<string, InspectorEntry> = {
     arWhatIf:
       'لإصلاحه: وسّع فتحة فوهة الصب أو ارفع التحميص الفائق ضمن النطاق الآمن أو ارفع التسخين المسبق للقالب.',
   },
+  // ===== NEW PRO FEATURES & 100% UI ELEMENT COVERAGE =====
+  split_curtain: {
+    key: 'split_curtain',
+    category: 'process',
+    enTitle: 'Live Split-Screen Curtain (Golden Reference 75 G vs. Comparison Run)',
+    arTerm: 'Split-Screen Curtain = ستارة المقارنة الحية (المرجع القياسي 75 G مقابل التشغيل التجريبي)',
+    enRange: 'Left locked: 75 G / 1116 RPM · Right default: 40 G / 815 RPM (Raining)',
+    enFormula: 'ΔGF = GF_ref (75 G) − GF_comp  |  N = (30/π)·√(2g·GF/D_o)',
+    enReference: 'Groover Ch. 11 (Horizontal HCC Safe Window) · ASM Vol. 15',
+    liveValue: (_i, c) => `Golden 75.0 G (1116 RPM) vs Live ${c.gfOd.toFixed(1)} G`,
+    liveSubstitution: (_i, c) =>
+      `Left: GF_ID = 61.8 G (Dense) | Right Comparison: defaults to 40 G (Raining < 60 G) or Live ${c.gfOd.toFixed(1)} G`,
+    arWhat:
+      'أداة مقارنة بصرية فورية تقسم شاشة الـ 3D إلى نصفين بستارة سحب (0%–100%): اليسار مثبت دائماً على السرعة القياسية المثالية (75 G / 1116 RPM)، واليمين يفتح تلقائياً على سرعة منخفضة (40 G / ~815 RPM) لإظهار عيب مطر المعدن والمسامية مباشرة.',
+    arWhy:
+      'وظيفتها في خط الإنتاج والعرض الهندسي هي إثبات الفارق الفيزيائي الملموس بين التشغيل القياسي والتشغيل المعيب في نفس اللحظة وبنفس زاوية الكاميرا، مما يغني عن الشرح النظري الطويل.',
+    arDependsOn: 'معامل الطرد المركزي (GF) وسرعة دوران القالب (RPM) في الجهة اليمنى مقارنة بالمرجع القياسي 75 G.',
+    arWhatIf:
+      'بسحب شريط سرعة المقارنة لليسار (40 G Low) ترى قطرات النحاس تتساقط كالمطر وتظهر المسامية، وبسحبه لـ 130 G High ترى الشقوق الطولية الساخنة، وعند مطابقته مع 75 G يختفي الفارق تماماً!',
+  },
+  hydro_test: {
+    key: 'hydro_test',
+    category: 'process',
+    enTitle: '3D Hydrostatic Pressure Test Station (ASTM B88 Final Inspection)',
+    arTerm: 'Hydrostatic Pressure Test = محطة اختبار الضغط الهيدروستاتيكي النهائي بالماء',
+    enRange: '0–50 Bar · ASTM B88 Proof = 25 Bar · Rated Barlow ≈ 41 Bar',
+    enFormula: 'P_rated = 2·S·t / (D − 0.8·t)  |  σ_hoop = (P·D) / (2·t)',
+    enReference: 'ASTM B88 Section 13 (Hydrostatic Test) · Barlow Pressure Vessel Formula',
+    liveValue: (_i, c) =>
+      `ASTM B88 Proof 25 Bar · Cast @ ${c.gfOd.toFixed(1)} G (${c.gfId < 60 ? 'Porous Risk' : 'Pressure Tight'})`,
+    liveSubstitution: (i, c) =>
+      `P_rated = 2×41.37×${i.tFinMm.toFixed(1)} / (${i.doFinMm.toFixed(2)} − 0.8×${i.tFinMm.toFixed(1)}) = ${((2 * 41.37 * i.tFinMm) / (i.doFinMm - 0.8 * i.tFinMm) * 10).toFixed(1)} Bar | Cast GF_ID = ${c.gfId.toFixed(1)} G`,
+    arWhat:
+      'المحطة النهائية بعد الخراطة الداخلية (المرحلة 7): يُثبّت الأنبوب النحاسي النهائي بين أغطية هيدروليكية مانعة للتسرب ويُضغط بالماء حتى 50 بار لاختبار سلامة جداره قبل الشحن.',
+    arWhy:
+      'وظيفتها في المصنع هي "ضمان الجودة النهائي" لأنابيب السخانات الشمسية؛ إذ تكشف أي مسامية انكماشية أو شقوق غير مرئية بالعين المجردة ناتجة عن سرعة دوران غير صحيحة أثناء السباكة.',
+    arDependsOn: 'جودة التصلّب أثناء السباكة (GF ≥ 60 G لعدم وجود مسامية)، سماكة الجدار النهائية (t_fin)، ومقاومة النحاس المسموحة (S = 41.37 MPa).',
+    arWhatIf:
+      'الأنبوب المصبوب عند 75 G يتحمل الضغط كاملاً بنجاح (PASS). أما الأنبوب المصبوب عند 40 G فتنفجر منه نافورات ماء 3D عبر مسام الجدار بمجرد تجاوز 10–12 Bar ويهبط الضغط فوراً مع إنذار FAIL — Porosity Leakage!',
+  },
+  hydro_pressure: {
+    key: 'hydro_pressure',
+    category: 'process',
+    enTitle: 'Hydrostatic Test Pressure Control (0 – 50 Bar)',
+    arTerm: 'Test Pressure Slider = شريط التحكم بضغط الماء الاختباري (0 – 50 بار)',
+    enRange: 'ASTM B88 Proof = 25 Bar · Porosity leak threshold = 10–12 Bar (at 40 G)',
+    enFormula: 'σ_hoop = (P_eff · D_o,fin) / (2 · t_fin)',
+    enReference: 'ASTM B88 Section 13 (Seamless Copper Water Tube Pressure Testing)',
+    liveValue: (i) => `Range 0–50 Bar (ASTM Proof 25 Bar for Ø${i.doFinMm.toFixed(1)} × ${i.tFinMm.toFixed(1)} mm)`,
+    liveSubstitution: (i) =>
+      `At 25 Bar (2.5 MPa): σ_hoop = (2.5 × ${i.doFinMm.toFixed(2)}) / (2 × ${i.tFinMm.toFixed(1)}) = ${((2.5 * i.doFinMm) / (2 * i.tFinMm)).toFixed(1)} MPa`,
+    arWhat:
+      'شريط تحكم حي بضغط الماء المحقون داخل الأنبوب النحاسي أثناء اختبار الضغط الهيدروستاتيكي، مع علامة مرجعية واضحة لضغط الاختبار القياسي ASTM B88.',
+    arWhy:
+      'وظيفته محاكاة رفع الضغط التدريجي في معمل فحص الجودة لمعرفة أقصى ضغط يتحمله الأنبوب قبل التسرب أو الفشل.',
+    arDependsOn: 'قوة شد النحاس C12200، نسبة السماكة للقطر (t/D)، وخلو الجدار من المسامية والشقوق.',
+    arWhatIf:
+      'عند رفع الضغط فوق 11 Bar على أنبوب 40 G تنفجر الثقوب المسامية فوراً بالماء وينهار الضغط. أما على أنبوب 75 G فيصمد الأنبوب بثبات كامل حتى 50 Bar.',
+  },
+  part_hydro_caps: {
+    key: 'part_hydro_caps',
+    category: 'machine3d',
+    enTitle: 'Hydraulic Clamping End-Caps & Pressure Gauge Manifold',
+    arTerm: 'Hydraulic End-Caps = أغطية الإغلاق الهيدروليكية وعداد الضغط',
+    enRange: 'Viton high-pressure gaskets · Axial hydraulic seal force > P × A_bore',
+    enFormula: 'F_clamp > P_test · (π/4 · D_i,fin²)',
+    enReference: 'ASTM B88 Hydrostatic Test Rig Design',
+    liveValue: (_i, c) => `Sealing Ø${c.diFinMm.toFixed(1)} mm bore with live analog pressure dial`,
+    liveSubstitution: (_i, c) =>
+      `At 25 Bar (2.5 MPa): Axial thrust = 2.5 × (π/4 × ${c.diFinMm.toFixed(1)}²) ≈ ${((2.5 * Math.PI * c.diFinMm * c.diFinMm) / 4000).toFixed(1)} kN`,
+    arWhat:
+      'مكابس هيدروليكية على طرفي الأنبوب مزودة بحلقات إحكام (Viton Gaskets) لإغلاق الأنبوب تماماً وحقن الماء المضغوط مع عداد قياس ضغط حي.',
+    arWhy:
+      'وظيفتها في محطة الفحص هي تثبيت الأنبوب ومنع تسرب الماء من الأطراف حتى يكون أي تسرب مرصود ناتجاً فقط عن عيب في جدار الأنبوب.',
+    arDependsOn: 'قطر التجويف الداخلي (D_i,fin) وضغط الاختبار المطبق (P_test).',
+    arWhatIf:
+      'إذا لم تكن قوة الكبس الهيدروليكي أكبر من القوة المحورية للماء المضغوط ستنفلت الأطراف قبل فحص جدار الأنبوب.',
+  },
+  auto_tour: {
+    key: 'auto_tour',
+    category: 'process',
+    enTitle: '1-Click Cinematic Auto Demo Tour (4 Macro Viewpoints)',
+    arTerm: 'Auto Demo Tour = الجولة السينمائية الآلية (4 لقطات قريبة لمحطات المصنع)',
+    enRange: '4 Automated Macro Steps: Launder → FLIR Freeze → Boring Bar → Hydro Test',
+    enFormula: 'Camera lerp(p_current → p_macro) · Instant abort on pointer/touch',
+    enReference: 'Digital Twin Guided Presentation Protocol',
+    liveValue: () => '4-Station Automated Macro Walkthrough',
+    liveSubstitution: () => 'Step 1: Launder Mouth → Step 2: FLIR Solidification → Step 3: Boring Bar → Step 4: Hydro Test',
+    arWhat:
+      'زر واحد يشغّل جولة كاميرا سينمائية تلقائية تمر ببطء وسلاسة على أهم 4 لقطات هندسية مقربة في خط الإنتاج مع تعليقات توضيحية مختصرة.',
+    arWhy:
+      'وظيفتها أثناء المناقشة الجامعية هي عرض دورة المصنع الكاملة من الصب حتى الفحص الهيدروستاتيكي تلقائياً بضغطة واحدة دون الحاجة لتحريك الكاميرا يدوياً.',
+    arDependsOn: 'تسلسل مراحل الإنتاج الأربعة الجوهرية (الصب، التصلّب الحراري FLIR، الخراطة الداخلية، والاختبار الهيدروستاتيكي).',
+    arWhatIf:
+      'بمجرد لمس الشاشة أو سحب الفأرة في أي لحظة تتوقف الجولة فوراً وتعود لك السيطرة الكاملة على الكاميرا 3D.',
+  },
+  cooling_jacket: {
+    key: 'cooling_jacket',
+    category: 'thermal',
+    enTitle: '3D Water-Spray Cooling Jacket & Flow Rate (L/min)',
+    arTerm: 'Water-Spray Cooling Jacket = قميص التبريد المائي بالرذاذ ومعدل التدفق (لتر/دقيقة)',
+    enRange: '10 – 120 L/min (45 L/min nominal = 1.00× baseline h_i = 1500 W/m²·K)',
+    enFormula: 'h_eff = h_i · (Q_water / 45)^0.35 ,   q" = h_eff · (T_m − T_mold)',
+    enReference: 'ASM Handbook Vol. 15 (External Spray Cooling in Metal Mold HCC)',
+    liveValue: (_i, c) =>
+      `${c.coolingWaterFlowLpm.toFixed(0)} L/min · q" = ${c.radialHeatFluxKwM2.toFixed(0)} kW/m² · T_s = ${c.tSolidS.toFixed(1)} s`,
+    liveSubstitution: (i, c) =>
+      `h_eff = ${i.hInterfaceW} × (${c.coolingWaterFlowLpm.toFixed(0)}/45)^0.35 = ${c.effectiveHInterfaceW.toFixed(0)} W/(m²·K) → T_s = ${c.tSolidS.toFixed(1)} s`,
+    arWhat:
+      'شبكة مواسير و5 حلقات رش مزودة بـ 20 فوهة نحاسية تحيط بالقالب الفولاذي وترش رذاذ الماء في المرحلة 4، مرتبطة بشريط تحكم حي في معدل تدفق ماء التبريد (10–120 لتر/دقيقة).',
+    arWhy:
+      'وظيفتها في خط الإنتاج هي فرض "التصلّب الاتجاهي السريع من الجدار الخارجي نحو الداخل" (OD → ID)، مما ينعّم الحبيبات ويقلل زمن الدورة ويزيد الإنتاجية.',
+    arDependsOn: 'معدل تدفق ماء التبريد (L/min)، معامل الانتقال الحراري البيني (h_i)، وفرق الحرارة بين المصهور والقالب.',
+    arWhatIf:
+      'زيادة التدفق (مثلاً إلى 110 L/min) ترفع معدل سحب الحرارة الشعاعي وتختصر زمن التصلّب T_s فتنعم الحبيبات وتزيد الإنتاجية؛ لكن إفراط التبريد مع G عالٍ قد يرفع الإجهاد الحراري. وخفضه (15 L/min) يبطئ التصلّب ويطيل زمن الدورة.',
+  },
+  mtr_report: {
+    key: 'mtr_report',
+    category: 'economics',
+    enTitle: 'Official Mill Test Report (MTR — EN 10204 3.1 / ASTM B88)',
+    arTerm: 'Mill Test Report (MTR) = شهادة اختبار المصنع والجودة الرسمية',
+    enRange: 'Mandatory traceability certificate per ASTM B88 & EN 10204 3.1',
+    enFormula: 'QA Release = (All 4 HCC Gates PASS) AND (Hydrostatic Test PASS)',
+    enReference: 'ASTM B88 / EN 10204 Type 3.1 Inspection Certificate',
+    liveValue: (_i, c) => (c.suitable ? 'READY — QA APPROVED CERTIFICATE' : 'LOT REJECTED — DEFECT FLAGGED'),
+    liveSubstitution: (i, c) =>
+      `Lot HCC-${c.alloy.id}-${Math.round(i.rpm)} | Net ${c.mFinKg.toFixed(2)} kg | GF ${c.gfOd.toFixed(1)} G | T_s ${c.tSolidS.toFixed(1)} s`,
+    arWhat:
+      'شهادة جودة رسمية للمصنع (Mill Test Report) تتعبأ تلقائياً بجميع بيانات التشغيلة الحالية: رقم الدفعة، التحليل الكيميائي لـ UNS C12200، الأبعاد، الكتلة الصافية، معامل الطرد، زمن التصلّب، ونتيجة اختبار الضغط الهيدروستاتيكي مع ختم الاعتماد أو الرفض.',
+    arWhy:
+      'وظيفتها في المصانع الحقيقية هي إثبات مطابقة كل أنبوب لمواصفات ASTM B88 قبل تسليمه للعميل، ويمكن طباعتها أو حفظها كملف PDF منظم لتسليمه للدكتور.',
+    arDependsOn: 'اجتياز جميع بوابات الجودة الأربع في السباكة + اجتياز اختبار الضغط الهيدروستاتيكي.',
+    arWhatIf:
+      'إذا شغّلت المصنع على سرعة منخفضة (40 G) أو فشل اختبار الضغط يتغير ختم الشهادة تلقائياً من QA APPROVED إلى QA REJECTED (دفعة مرفوضة تعاد للصهر).',
+  },
+  flir_mode: {
+    key: 'flir_mode',
+    category: 'thermal',
+    enTitle: 'FLIR Ironbow Thermal Imaging Mode',
+    arTerm: 'FLIR Thermal View = وضع الكاميرا الحرارية (طيف Ironbow)',
+    enRange: 'Visual thermal map: 200 °C (Deep Indigo) → 1170 °C (Incandescent White-Yellow)',
+    enFormula: 'T_radial(r, t): OD chill wall cools first; ID bore stays hottest until T_s',
+    enReference: 'ASM Handbook Vol. 15 (Directional Solidification Thermography)',
+    liveValue: (i, c) => `Mapping ${i.tMoldC} °C mold → ${i.tPourC} °C melt (T_m = ${c.alloy.tMelt} °C)`,
+    liveSubstitution: (_i, c) =>
+      `Superheat ΔT = +${c.superheatC.toFixed(0)} °C · Radial flux = ${c.radialHeatFluxKwM2.toFixed(0)} kW/m²`,
+    arWhat:
+      'زر يحوّل عرض الـ 3D من الإضاءة الواقعية إلى تصوير كاميرا حرارية صناعية (FLIR Ironbow) يُظهر التدرج الحراري بين القالب والجدار الخارجي والسطح الداخلي للنحاس.',
+    arWhy:
+      'وظيفته مراقبة "جبهة التصلّب" الحرارية (OD → ID) والتأكد من عدم تجمد المعدن قبل اكتمال الطول (Cold Shut).',
+    arDependsOn: 'درجة حرارة الصب (T_pour)، تسخين القالب المسبق (T_mold)، ومعدل تدفق ماء التبريد.',
+    arWhatIf:
+      'تفعيله أثناء المرحلة 3 و4 يُظهر فوراً كيف يبرد السطح الخارجي أولاً بينما يبقى التجويف الداخلي متوهجاً ساخناً حتى لحظة T_s.',
+  },
+  cutaway_view: {
+    key: 'cutaway_view',
+    category: 'machine3d',
+    enTitle: 'Longitudinal Cutaway View (Mold & Tube Cross-Section)',
+    arTerm: 'Cutaway View = وضع المقطع الطولي المفتوح (كشف داخل القالب والأنبوب)',
+    enRange: 'Removes upper 90° quadrant of H13 steel mold & copper tube',
+    enFormula: 'Visual inspection of t_cast, inner dross skin & launder retraction',
+    enReference: 'Industrial Digital Twin Section Inspection',
+    liveValue: (_i, c) => `Exposing ${c.tCastMm.toFixed(1)} mm cast wall & ${c.diCastMm.toFixed(1)} mm bore`,
+    liveSubstitution: (i, c) => `Outer Ø${c.doCastMm.toFixed(1)} mm · Bore Ø${c.diCastMm.toFixed(1)} mm · Dross ${i.allowIdMm.toFixed(1)} mm`,
+    arWhat:
+      'زر يفتح مقطعاً طولياً في القالب الفولاذي والأنبوب النحاسي ليريك ما يحدث بالداخل أثناء الدوران والصب والتصلّب والخراطة.',
+    arWhy:
+      'وظيفته كشف حركة مجرى الصب المتراجع، وطرد الشوائب نحو المركز، وظاهرة مطر المعدن (Raining) عند انخفاض السرعة.',
+    arDependsOn: 'حالة العرض البصري فقط (لا يغيّر الحسابات الفيزيائية).',
+    arWhatIf:
+      'إغلاقه يعيد القالب الأسطواني كاملاً برؤية خارجية واقعية، وفتحه ضروري عند عرض الأعطال الداخلية أو الخراطة.',
+  },
+  camera_preset: {
+    key: 'camera_preset',
+    category: 'machine3d',
+    enTitle: '3D Camera Viewpoint Selector',
+    arTerm: 'Camera Presets = زوايا الكاميرا الهندسية المسبقة',
+    enRange: 'Isometric · Side Cut · Bore Front · Launder Mouth',
+    enFormula: 'Smooth damped OrbitControls interpolation',
+    enReference: 'CAD Isometric & Macro Inspection Views',
+    liveValue: () => '4 Calibrated Inspection Angles + Free 360° Orbit',
+    liveSubstitution: () => 'Drag with mouse/touch to orbit · Scroll/pinch to zoom',
+    arWhat:
+      'قائمة سريعة لنقل كاميرا الـ 3D بسلاسة إلى 4 زوايا هندسية مدروسة: المنظور الأيزومتري الكامل، المقطع الجانبي، نظرة مباشرة داخل التجويف، أو لقطة قريبة على فوهة الميزاب.',
+    arWhy:
+      'وظيفتها تسريع التنقل أمام الدكتور لعرض أي تفصيلة هندسية بوضوح دون تضييع وقت في تدوير الكاميرا يدوياً.',
+    arDependsOn: 'المحطة المراد شرحها حالياً في خط الإنتاج.',
+    arWhatIf:
+      'اختيار Bore Front مثالي لإظهار قشط الشوائب ومطر المعدن داخل التجويف، واختيار Launder مثالي لشرح آلية De Lavaud.',
+  },
+  stage_s1: {
+    key: 'stage_s1',
+    category: 'process',
+    enTitle: 'Stage S1 — Mold Preheat & Zircon Refractory Coating',
+    arTerm: 'Stage 1: Preheat & Coat = المرحلة 1: التسخين المسبق وطلاء الزركون الحراري',
+    enRange: '200–250 °C preheat · 0.2–0.8 mm zircon wash · ~22 s cycle step',
+    enFormula: 'ΔT_mold = T_melt − T_mold',
+    enReference: 'ASM Handbook Vol. 15 (Centrifugal Die Preparation)',
+    liveValue: (i, c) => `${i.tMoldC} °C preheat · ${c.cycle.preheatCoatS.toFixed(0)} s`,
+    liveSubstitution: (i) => `H13 Steel Die heated to ${i.tMoldC} °C + 0.5 mm Zircon wash baked dry`,
+    arWhat:
+      'المرحلة الأولى من دورة الإنتاج: تنظيف القالب ورش طلاء الزركون الحراري وتجفيفه مع تسخين القالب الفولاذي إلى 220 °C.',
+    arWhy:
+      'وظيفتها منع الصدمة الحرارية للقالب، ومنع التصاق النحاس بالفولاذ، وطرد أي رطوبة قبل دخول المصهور.',
+    arDependsOn: 'درجة التسخين المسبق (T_mold) وسماكة طلاء الزركون.',
+    arWhatIf:
+      'تخطي التسخين المسبق يسبب تجمداً فورياً غير متجانس (Cold Shut) وتشققاً حرارياً سريعاً في القالب الفولاذي.',
+  },
+  stage_s2: {
+    key: 'stage_s2',
+    category: 'process',
+    enTitle: 'Stage S2 — Mold Spin-Up & Launder Insertion',
+    arTerm: 'Stage 2: Spin-Up = المرحلة 2: تسريع الدوران وإدخال مجرى الصب',
+    enRange: 'Ramp to target N (1116 RPM) before molten pour begins',
+    enFormula: 'N = (30/π)·√(2·g·GF/D_o)',
+    enReference: 'Groover Ch. 11 · ASM Vol. 15',
+    liveValue: (i, c) => `Ramp to ${Math.round(i.rpm)} RPM (${c.gfOd.toFixed(1)} G) in ${c.cycle.spinUpS.toFixed(0)} s`,
+    liveSubstitution: (_i, c) => `Target ω = ${c.omegaRadS.toFixed(1)} rad/s · Rim speed = ${c.vRimMs.toFixed(1)} m/s`,
+    arWhat:
+      'المرحلة الثانية: تسريع القالب الدوّار على البكرات الأربع حتى يصل لسرعة التشغيل المستهدفة، بالتزامن مع دخول مجرى الصب (Launder) إلى أقصى نهاية القالب.',
+    arWhy:
+      'وظيفتها ضمان وجود قوة الطرد المركزي الكاملة قبل نزول أول قطرة نحاس منصهر حتى لا يتجمع المعدن في قاع القالب.',
+    arDependsOn: 'السرعة المستهدفة (RPM) وعزم محرك القيادة.',
+    arWhatIf:
+      'بدء الصب قبل وصول القالب للسرعة المطلوبة يسبب انزلاقاً وتطايراً وتساقطاً للمعدن (Raining).',
+  },
+  stage_s3: {
+    key: 'stage_s3',
+    category: 'process',
+    enTitle: 'Stage S3 — Retracting De Lavaud Molten Pour',
+    arTerm: 'Stage 3: Retracting Pour = المرحلة 3: الصب المتراجع بآلية De Lavaud',
+    enRange: 'Must finish faster than T_s (t_pour < T_s)',
+    enFormula: 'v_launder = L / t_pour ,   Q = C_d·A_spout·√(2gh)',
+    enReference: 'ASM Handbook Vol. 15 (De Lavaud Pipe Casting)',
+    liveValue: (_i, c) => `${c.tPourS.toFixed(1)} s pour · ${c.launderRetractSpeedMmS.toFixed(0)} mm/s retract`,
+    liveSubstitution: (_i, c) => `Delivering ${(c.vLiqReqCm3 / 1000).toFixed(2)} L at ${c.qPourCm3S.toFixed(0)} cm³/s`,
+    arWhat:
+      'المرحلة الثالثة: إمالة المغرفة وصب النحاس المنصهر (1170 °C) عبر الميزاب الذي يتراجع طولياً ليفرش المصهور حلزونياً بالتساوي على طول المتر.',
+    arWhy:
+      'وظيفتها توزيع السماكة بانتظام تام على طول الأنبوب الكبير (L/D = 9.28) قبل بدء التجمد.',
+    arDependsOn: 'قطر الفوهة (d_spout)، ارتفاع المصهور (h_head)، وسرعة تراجع العربة.',
+    arWhatIf:
+      'إبطاء الصب (فوهة ضيقة) يجعل t_pour يتجاوز T_s فيقع عيب الالتحام البارد (Cold Shut).',
+  },
+  stage_s4: {
+    key: 'stage_s4',
+    category: 'thermal',
+    enTitle: 'Stage S4 — Directional Solidification & Water-Spray Quench',
+    arTerm: 'Stage 4: Solidify & Quench = المرحلة 4: التصلّب الاتجاهي والتبريد برذاذ الماء',
+    enRange: 'Spin maintained through complete OD → ID freeze (T_s)',
+    enFormula: 'T_s = C_m,eff · (V / A_outer)²',
+    enReference: 'Chvorinov Rule · ASM Handbook Vol. 15',
+    liveValue: (_i, c) => `T_s = ${c.tSolidS.toFixed(1)} s @ ${c.coolingWaterFlowLpm.toFixed(0)} L/min spray`,
+    liveSubstitution: (_i, c) => `Radial heat flux = ${c.radialHeatFluxKwM2.toFixed(0)} kW/m² · Total cooling = ${c.cycle.solidifyCoolS.toFixed(1)} s`,
+    arWhat:
+      'المرحلة الرابعة: استمرار الدوران مع تفعيل قميص رش الماء الخارجي ليتصلب جدار النحاس اتجاهياً من الخارج للداخل وتُطرد الشوائب للسطح الداخلي.',
+    arWhy:
+      'وظيفتها إنتاج معدن متراص عديم المسامية بحبيبات خارجية دقيقة وخالٍ من فجوات الانكماش.',
+    arDependsOn: 'معدل تدفق ماء التبريد (L/min)، معامل الشكل (V/A)، وطلاء الزركون.',
+    arWhatIf:
+      'إيقاف الدوران قبل اكتمال T_s يسبب انهيار الطبقة الداخلية السائلة، وإيقاف ماء التبريد يطيل زمن الدورة ويخشّن الحبيبات.',
+  },
+  stage_s5: {
+    key: 'stage_s5',
+    category: 'process',
+    enTitle: 'Stage S5 — Spin-Down Braking & Hydraulic Tube Extraction',
+    arTerm: 'Stage 5: Extract = المرحلة 5: إيقاف الدوران واستخراج الأنبوب هيدروليكياً',
+    enRange: '2.1% radial solid contraction creates natural clearance for extraction',
+    enFormula: 'ΔD_shrink = D_mold − D_o,cast ≈ 2.26 mm clearance',
+    enReference: 'Groover Table 10.1 · ASM Handbook Vol. 15',
+    liveValue: (_i, c) => `Extract in ${c.cycle.extractS.toFixed(0)} s (radial clearance ${(c.dMoldColdMm - c.doCastMm).toFixed(2)} mm)`,
+    liveSubstitution: (_i, c) => `Mold Ø${c.dMoldColdMm.toFixed(2)} mm → Shrunk Tube Ø${c.doCastMm.toFixed(2)} mm`,
+    arWhat:
+      'المرحلة الخامسة: فرملة القالب حتى التوقف ثم سحب الأنبوب النحاسي المتصلب أفقياً إلى محطة التشطيب.',
+    arWhy:
+      'وظيفتها إخلاء القالب الفولاذي الدائم لبدء الدورة التالية؛ وانكماش النحاس (2.1%) يصنع خلوصاً طبيعياً يسهّل السحب بدون إتلاف السطح.',
+    arDependsOn: 'انكماش السبيكة الخطي وسلامة طلاء الزركون المانع للالتصاق.',
+    arWhatIf:
+      'السحب المبكر والأنبوب شديد السخونة قد يشوّه استدارته أو يسبب شقوقاً سطحية.',
+  },
+  stage_s6: {
+    key: 'stage_s6',
+    category: 'process',
+    enTitle: 'Stage S6 — CNC Internal Boring Bar (Dross Removal)',
+    arTerm: 'Stage 6: ID Bore = المرحلة 6: الخراطة الداخلية لإزالة طبقة الشوائب Dross',
+    enRange: 'Removes ≥ 3.0 mm radial inner dross layer + 1.5 mm OD skim',
+    enFormula: 'D_i,fin = D_i,cast + 2·a_ID',
+    enReference: 'ASM Handbook Vol. 15 (Post-Cast Bore Machining)',
+    liveValue: (_i, c) => `Boring Ø${c.diCastMm.toFixed(1)} → Ø${c.diFinMm.toFixed(1)} mm (${c.cycle.boringS.toFixed(0)} s)`,
+    liveSubstitution: (i, c) => `Swarf removed = ${c.economics.swarfMassKg.toFixed(2)} kg clean Cu (100% recycled) · a_ID = ${i.allowIdMm.toFixed(1)} mm`,
+    arWhat:
+      'المرحلة السادسة: دخول قضيب الخراطة الداخلية (CNC Boring Bar) داخل الأنبوب لقشط طبقة الشوائب والأكاسيد الداخلية وضبط القطر الداخلي بدقة ASTM B88.',
+    arWhy:
+      'وظيفتها التخلص النهائي من كل الشوائب الأخف وزناً التي دفعها الطرد المركزي نحو المركز، وتأمين سطح داخلي ناعم وصحي لمياه السخان الشمسي.',
+    arDependsOn: 'سماحية الخراطة الداخلية (a_ID ≥ 3.0 mm) ودقة التمركز.',
+    arWhatIf:
+      'تقليل السماحية دون 3.0 mm يترك بقايا خبث وأكاسيد تضعف مقاومة التآكل وتقلل جودة الأنبوب.',
+  },
+  stage_s7: {
+    key: 'stage_s7',
+    category: 'process',
+    enTitle: 'Stage S7 — ASTM B88 Hydrostatic Pressure Inspection Station',
+    arTerm: 'Stage 7: Hydro Test = المرحلة 7: محطة فحص الضغط الهيدروستاتيكي بالماء',
+    enRange: '0–50 Bar Water Pressure Test · ASTM B88 Proof = 25 Bar',
+    enFormula: 'PASS if Zero Leakage at P_test ≥ 25 Bar',
+    enReference: 'ASTM B88 Section 13 (Hydrostatic Inspection)',
+    liveValue: (_i, c) => `Testing finished Ø${c.alloy.id} pipe (Cast @ ${c.gfOd.toFixed(1)} G)`,
+    liveSubstitution: (_i, c) => `${c.gfId >= 60 && !c.defects.hotTearing ? 'Dense wall → PASS up to 50 Bar' : 'Defective wall → LEAK FAIL above 10–15 Bar'}`,
+    arWhat:
+      'المرحلة السابعة والأخيرة: نقل الأنبوب المخروط إلى منصة الاختبار الهيدروستاتيكي لضغطه بالماء والتأكد من عدم وجود أي تسرب أو مسامية قبل إصدار شهادة MTR.',
+    arWhy:
+      'وظيفتها التحقق التجريبي الفوري من أثر سرعة الدوران أثناء السباكة على قدرة الأنبوب الحقيقية على تحمل ضغط المياه الساخنة.',
+    arDependsOn: 'سلامة البنية المجهرية (عدم وجود مسامية أو شقوق) وضغط الاختبار المطبق.',
+    arWhatIf:
+      'يمكنك التبديل فوراً بين الأنبوب المرجعي (75 G) وأنبوب المقارنة (40 G) ورفع الضغط ليرى الدكتور انفجار تسرب المسامية مباشرة بالـ 3D!',
+  },
+  part_rollers: {
+    key: 'part_rollers',
+    category: 'machine3d',
+    enTitle: 'Hardened Steel Drive & Support Rollers (4-Roller Cradle)',
+    arTerm: 'Drive Rollers = بكرات القيادة والدعم الفولاذية الأربع',
+    enRange: 'Balanced cradle prevents vibration & circumferential banding defects',
+    enFormula: 'ω_roller = ω_mold · (D_tire / D_roller)',
+    enReference: 'ASM Handbook Vol. 15 (Horizontal Caster Mechanics)',
+    liveValue: (i) => `Driving mold smoothly at ${Math.round(i.rpm)} RPM`,
+    liveSubstitution: (i) => `Roller speed ≈ ${Math.round(i.rpm * 2.4)} RPM (dynamically balanced)`,
+    arWhat:
+      'أربع بكرات فولاذية مقسّاة تحمل القالب الفولاذي الدوّار وتنقل إليه الحركة الدورانية من المحرك الكهربائي.',
+    arWhy:
+      'وظيفتها تدوير القالب بدقة عالية ومنع الاهتزازات التي تسبب عيب التخطيط الحلقي (Banding Defect) في جدار الأنبوب.',
+    arDependsOn: 'توازن القالب الفولاذي وثبات سرعة المحرك.',
+    arWhatIf:
+      'أي تآكل أو عدم اتزان في البكرات يسبب اهتزازاً ينتج عنه تغير دوري في الكثافة وسماكة غير منتظمة.',
+  },
+  part_motor: {
+    key: 'part_motor',
+    category: 'machine3d',
+    enTitle: 'Variable-Frequency Drive (VFD) Industrial Motor',
+    arTerm: 'VFD Drive Motor = محرك القيادة الكهربائي متغير التردد',
+    enRange: 'Closed-loop RPM control within ±5 RPM through solidification',
+    enFormula: 'N = (30/π)·√(2·g·GF/D_o)',
+    enReference: 'ASM Handbook Vol. 15 (Centrifugal Machine Drives)',
+    liveValue: (i, c) => `VFD setpoint = ${Math.round(i.rpm)} RPM (${c.gfOd.toFixed(1)} G)`,
+    liveSubstitution: (i) => `Holds constant ${Math.round(i.rpm)} RPM from Stage 2 through Stage 4 freeze`,
+    arWhat:
+      'محرك كهربائي صناعي مزود بمغيّر تردد (VFD) يضبط سرعة دوران القالب بدقة متناهية حسب قطر الأنبوب المطلوب.',
+    arWhy:
+      'وظيفته الحفاظ على سرعة دوران ثابتة تماماً طوال الصب والتصلّب، وإتاحة تغيير السرعة فوراً عند تغيير مقاس الأنبوب.',
+    arDependsOn: 'القطر الخارجي للأنبوب ومعامل الطرد المستهدف (60–80 G).',
+    arWhatIf:
+      'تذبذب سرعة المحرك أثناء التصلّب يسبب عيب Banding، وهبوط السرعة يسبب Raining.',
+  },
+  process_compare: {
+    key: 'process_compare',
+    category: 'economics',
+    enTitle: 'Process Selection Matrix (HCC vs. Continuous vs. Sand)',
+    arTerm: 'Process Comparison = المقارنة الأكاديمية بين الطرد المركزي والسباكة المستمرة والرملية',
+    enRange: 'HCC (Thick Headers) · Continuous+Draw (Thin Risers) · Sand (Fittings)',
+    enFormula: 'Selection driven by L/D, wall thickness ≥ 6 mm, yield & CapEx',
+    enReference: 'ASM Handbook Vol. 15 · Groover Ch. 11',
+    liveValue: () => '3-Process Manufacturing Decision Matrix',
+    liveSubstitution: () => 'HCC As-Cast Yield 97.1% vs Sand ~55% · Coreless vs Mandrel',
+    arWhat:
+      'جدول مقارنة أكاديمي شامل يوضح الفارق بين الطرد المركزي الأفقي (HCC)، السباكة المستمرة مع السحب على البارد، والسباكة الرملية.',
+    arWhy:
+      'وظيفته تقديم المبرر الهندسي القاطع أمام الدكتور لاختيار HCC لتصنيع الأنبوب المجمّع السميك (Header) ومتى نلجأ للسباكة المستمرة.',
+    arDependsOn: 'سماكة الجدار المطلوبة، حجم الإنتاج السنوي، والتكلفة الرأسمالية.',
+    arWhatIf:
+      'لو تغيّر المنتج إلى أنبوب شعري رفيع بسماكة 0.8 mm بملايين الأمتار، تصبح السباكة المستمرة + السحب على البارد هي الخيار الصحيح.',
+  },
+  microstructure: {
+    key: 'microstructure',
+    category: 'geometry',
+    enTitle: 'Microstructure & Grain Refinement Preview',
+    arTerm: 'Microstructure = البنية المجهرية وتنعيم الحبيبات (HCC مقابل الرملية)',
+    enRange: 'Fine Equiaxed Chill OD → Dense Radial Columnar → Bored Dross ID',
+    enFormula: 'Hall-Petch: σ_y = σ_0 + k_y · d^(-1/2) (Finer grains → Higher strength)',
+    enReference: 'ASM Handbook Vol. 9 (Metallography) & Vol. 15 (Casting)',
+    liveValue: (_i, c) => `HCC @ ${c.gfOd.toFixed(0)} G (${c.centrifugalPressureKpa.toFixed(1)} kPa compaction)`,
+    liveSubstitution: (_i, c) => `Rapid radial flux ${c.radialHeatFluxKwM2.toFixed(0)} kW/m² refines outer chill zone`,
+    arWhat:
+      'معاينة ميتالوجرافية تخطيطية تقارن البنية المجهرية الدقيقة والمتراصة للنحاس المصبوب بالطرد المركزي مقابل الحبيبات الخشنة والمسامية في السباكة الرملية.',
+    arWhy:
+      'وظيفتها ربط "هندسة التصنيع" بـ "علم المواد" (جوهر مادة ME315): كيف يرفع التبريد السريع والضغط الطردي متانة الأنبوب ومقاومته لضغط الماء.',
+    arDependsOn: 'سرعة التبريد الشعاعي (تدفق ماء القميص) ومعامل الطرد (GF).',
+    arWhatIf:
+      'انخفاض سرعة التبريد أو هبوط G-Factor يخشّن الحبيبات ويزيد المسامية البينية فتضعف مقاومة الأنبوب في الاختبار الهيدروستاتيكي.',
+  },
+  verdict_banner: {
+    key: 'verdict_banner',
+    category: 'process',
+    enTitle: 'Overall Engineering Process Verdict',
+    arTerm: 'Process Verdict = القرار الهندسي النهائي لصلاحية خط الإنتاج',
+    enRange: 'Suitable only when all 4 suitability gates pass with zero critical defects',
+    enFormula: 'Suitable = (GF_ID ≥ 60) ∧ (GF_OD ≤ 100) ∧ (t_pour < T_s) ∧ (a_ID ≥ 3 mm)',
+    enReference: 'Groover Ch. 10 & 11 · ASM Handbook Vol. 15',
+    liveValue: (_i, c) => (c.suitable ? 'SUITABLE FOR PRODUCTION' : 'DEFECT / MARGIN WARNING'),
+    liveSubstitution: (_i, c) =>
+      `Gates passed: ${c.gates.filter((g) => g.status === 'pass').length}/4 · Safety factor = ${c.safetyFactorFill.toFixed(2)}×`,
+    arWhat:
+      'شريط الحكم الهندسي الشامل الذي يلخص فوراً هل إعدادات المصنع الحالية صالحة للإنتاج التجاري أم تحتوي على عيب حرج.',
+    arWhy:
+      'وظيفته إعطاء مهندس الإنتاج (أو الدكتور) قراراً فورياً واضحاً مدعوماً بكل البوابات والأرقام.',
+    arDependsOn: 'نتائج بوابات الجودة الأربع: مطر المعدن، التشقق الساخن، الالتحام البارد، وسماحية الخراطة.',
+    arWhatIf:
+      'إخلال أي شرط واحد يحول الحالة فوراً إلى تحذير أو إنذار عطل حرج ويوقف اعتماد شهادة MTR.',
+  },
+  theme_switch: {
+    key: 'theme_switch',
+    category: 'process',
+    enTitle: 'Visual Theme Selector (Obsidian / Ivory / Blueprint)',
+    arTerm: 'Visual Theme = مبدّل الثيمات البصرية (للعرض المظلم أو الطباعة الفاتحة)',
+    enRange: 'Atelier Obsidian (Dark) · Gallery Ivory (Light) · Prussian Blueprint',
+    enFormula: 'Pure presentation CSS variables — zero effect on physics',
+    enReference: 'University Projector & Print Accessibility Standard',
+    liveValue: () => '3 Calibrated Industrial Themes',
+    liveSubstitution: () => 'WCAG AA+ contrast maintained across all 3 themes',
+    arWhat:
+      'زر لتبديل المظهر البصري بين الوضع الداكن (Obsidian) والفاتح (Ivory) والمخطط الهندسي (Blueprint).',
+    arWhy:
+      'وظيفته التكيّف مع إضاءة قاعة المناقشة أو شاشة البروجكتر في الجامعة بضغطة زر.',
+    arDependsOn: 'تفضيل العرض وإضاءة القاعة فقط.',
+    arWhatIf:
+      'إذا كانت قاعة المناقشة شديدة الإضاءة يمكنك التحويل فوراً إلى Gallery Ivory الفاتح دون أي تغيير في الأرقام.',
+  },
+  pdf_export: {
+    key: 'pdf_export',
+    category: 'economics',
+    enTitle: 'A4 Engineering Report PDF Export',
+    arTerm: 'PDF Report Export = تصدير التقرير الهندسي بصيغة PDF A4',
+    enRange: 'Print-optimized A4 report with standards & sensitivity tables',
+    enFormula: 'CSS @media print A4 pagination',
+    enReference: 'ME315 Deliverable Format',
+    liveValue: () => 'Print-Ready A4 Engineering Dossier',
+    liveSubstitution: () => 'Switches to Space 05 Verdict & invokes browser Save as PDF',
+    arWhat:
+      'زر يفتح نافذة الطباعة المنسّقة لتصدير كامل نتائج المشروع والفرضيات والمراجع في ملف PDF A4 نظيف.',
+    arWhy:
+      'وظيفته تجهيز نسخة ورقية أو رقمية رسمية لتسليمها للدكتور مع المشروع.',
+    arDependsOn: 'القيم الحية الحالية في الداشبورد لحظة التصدير.',
+    arWhatIf:
+      'يمكنك أيضاً فتح شهادة MTR وطباعتها كشهادة جودة مستقلة في صفحة A4 واحدة.',
+  },
 };
 
 export const PROFESSOR_QA: DefenseQA[] = [

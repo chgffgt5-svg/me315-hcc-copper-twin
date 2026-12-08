@@ -23,6 +23,7 @@ const INPUT_FIELDS: { key: keyof ProcessInputs; label: string; unit: string; ste
   { key: 'dSpoutMm', label: 'Spout Diameter d', unit: 'mm', step: 1, inspect: 't_pour' },
   { key: 'hHeadMm', label: 'Pour Basin Head h', unit: 'mm', step: 10, inspect: 't_pour' },
   { key: 'hInterfaceW', label: 'Coating h_i Coeff', unit: 'W/m²·K', step: 100, inspect: 't_mold' },
+  { key: 'coolingWaterFlowLpm', label: 'Cooling Water Flow', unit: 'L/min', step: 5, inspect: 'cooling_jacket' },
   { key: 'etaFurnace', label: 'Furnace Efficiency η', unit: 'ratio', step: 0.05, inspect: 'energy' },
 ];
 

@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ComputedProcess, ProcessInputs } from '../engine/types';
+import { setupStudioEnvironment } from './studioLighting';
 
 interface TubeSpecimenProps {
   inputs: ProcessInputs;
@@ -30,17 +31,17 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
     const height = container.clientHeight || 420;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0b0e);
+    scene.background = new THREE.Color(0x161920);
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
     camera.position.set(3.4, 2.2, 4.1);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
     container.appendChild(renderer.domElement);
+
+    const studio = setupStudioEnvironment(renderer, scene);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -48,18 +49,31 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
     controls.minDistance = 1.8;
     controls.maxDistance = 11;
 
-    scene.add(new THREE.HemisphereLight(0xd9ecff, 0x1b2230, 0.95));
-    const dir1 = new THREE.DirectionalLight(0xfff4e6, 2.3);
-    dir1.position.set(5, 7, 6);
-    scene.add(dir1);
-    const dir2 = new THREE.DirectionalLight(0x4fc3f7, 1.0);
-    dir2.position.set(-5, -3, -4);
-    scene.add(dir2);
+    // Bright studio turntable pedestal plane
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(4.2, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0x222630,
+        roughness: 0.72,
+        metalness: 0.22,
+        envMapIntensity: 1.1,
+      })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.08;
+    scene.add(floor);
 
     const specimenGroup = new THREE.Group();
     scene.add(specimenGroup);
 
-    const makeHollowZone = (rOut: number, rIn: number, len: number, phiLen: number, mat: THREE.Material, key: string) => {
+    const makeHollowZone = (
+      rOut: number,
+      rIn: number,
+      len: number,
+      phiLen: number,
+      mat: THREE.Material,
+      key: string
+    ) => {
       const pts = [
         new THREE.Vector2(rIn, -len / 2),
         new THREE.Vector2(rOut, -len / 2),
@@ -84,7 +98,6 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
       }
 
       const { inputs: inp, calc: c, machinedView: mach, sectionCut: sec } = stateRef.current;
-      // Normalize OD to ~0.92 scene units for clean framing regardless of mm size
       const scale = 0.92 / (c.doCastMm / 2);
       const lenUnits = Math.min(4.2, Math.max(1.8, (inp.lengthMm / c.doCastMm) * 0.42));
       const phiLen = sec ? Math.PI * 1.48 : Math.PI * 2;
@@ -95,14 +108,16 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
       const rIdCast = (c.diCastMm / 2) * scale;
       const rMid = rIdFin + (rOdFin - rIdFin) * 0.65;
 
-      const baseColor = new THREE.Color(c.alloy.colorHex);
+      const baseHex = c.alloy.id === 'C12200' ? '#e67e3c' : c.alloy.colorHex;
+      const baseColor = new THREE.Color(baseHex);
 
       // Zone 1: Outer OD Skin Allowance (only in As-Cast)
       if (!mach && inp.allowOdMm > 0.05) {
         const matSkin = new THREE.MeshStandardMaterial({
-          color: baseColor.clone().multiplyScalar(0.78),
-          roughness: 0.62,
-          metalness: 0.65,
+          color: baseColor.clone().multiplyScalar(0.84),
+          roughness: 0.48,
+          metalness: 0.72,
+          envMapIntensity: 1.5,
           side: THREE.DoubleSide,
         });
         specimenGroup.add(makeHollowZone(rOdCast, rOdFin, lenUnits, phiLen, matSkin, 'do_fin'));
@@ -110,18 +125,20 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
 
       // Zone 2: Outer Fine Equiaxed Chill Zone (OD -> rMid)
       const matChill = new THREE.MeshStandardMaterial({
-        color: baseColor.clone().multiplyScalar(1.12),
-        roughness: 0.22,
-        metalness: 0.9,
+        color: baseColor.clone().lerp(new THREE.Color('#f49b63'), 0.35),
+        roughness: 0.2,
+        metalness: 0.92,
+        envMapIntensity: 1.65,
         side: THREE.DoubleSide,
       });
       specimenGroup.add(makeHollowZone(rOdFin, rMid, lenUnits, phiLen, matChill, 'alloy'));
 
       // Zone 3: Mid-Wall Dense Radial Columnar Zone (rMid -> rIdFin)
       const matCol = new THREE.MeshStandardMaterial({
-        color: baseColor.clone().multiplyScalar(0.92),
-        roughness: 0.32,
-        metalness: 0.85,
+        color: baseColor.clone(),
+        roughness: 0.28,
+        metalness: 0.88,
+        envMapIntensity: 1.6,
         side: THREE.DoubleSide,
       });
       specimenGroup.add(makeHollowZone(rMid, rIdFin, lenUnits, phiLen, matCol, 't_fin'));
@@ -129,22 +146,24 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
       // Zone 4: Inner Bore Dross & Segregation Layer (only in As-Cast!)
       if (!mach && inp.allowIdMm > 0.05) {
         const matDross = new THREE.MeshStandardMaterial({
-          color: 0x5c4738,
-          roughness: 0.94,
-          metalness: 0.18,
+          color: 0x766151,
+          roughness: 0.84,
+          metalness: 0.25,
+          envMapIntensity: 1.1,
           side: THREE.DoubleSide,
         });
         specimenGroup.add(makeHollowZone(rIdFin, rIdCast, lenUnits, phiLen, matDross, 'allow_id'));
       }
 
-      // Add subtle cut-plane cap outline when sectioned so wall thickness pops visually
+      // Polished machined cross-section face caps
       if (sec) {
         const rOutVis = mach ? rOdFin : rOdCast;
         const rInVis = mach ? rIdFin : rIdCast;
         const capMat = new THREE.MeshStandardMaterial({
-          color: 0xf4a261,
-          roughness: 0.4,
-          metalness: 0.6,
+          color: 0xf49b63,
+          roughness: 0.24,
+          metalness: 0.85,
+          envMapIntensity: 1.6,
           side: THREE.DoubleSide,
         });
         const rect1 = new THREE.Mesh(new THREE.PlaneGeometry(lenUnits, rOutVis - rInVis), capMat);
@@ -165,7 +184,6 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
 
     rebuildGeometry();
 
-    // Pointer click raycasting
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let downXY = { x: 0, y: 0 };
@@ -217,6 +235,7 @@ export const TubeSpecimen3D: React.FC<TubeSpecimenProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointerup', onUp);
       controls.dispose();
+      studio.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

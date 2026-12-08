@@ -1,10 +1,17 @@
 import { getAlloyById } from './alloys';
-import { ComputedProcess, ProcessDefects, ProcessGate, ProcessInputs } from './types';
+import {
+  ComputedProcess,
+  HydrostaticTestResult,
+  ProcessDefects,
+  ProcessGate,
+  ProcessInputs,
+} from './types';
 
 export const GRAVITY = 9.81; // m/s^2
 export const AMBIENT_TEMP_C = 25.0; // °C
 export const DISCHARGE_COEFF_SPOUT = 0.80; // Refractory pouring spout discharge coefficient Cd
 export const LAUNDER_RESERVE_FACTOR = 1.03; // +3% launder/dross/end-trim allowance (ASM Vol. 15)
+export const NOMINAL_COOLING_FLOW_LPM = 45.0; // Nominal external water-spray jacket flow (L/min)
 
 // AISI H13 Tool Steel Mold thermal properties (ASM Handbook Vol. 1 & Vol. 15)
 export const MOLD_STEEL_K = 28.0; // W/(m·K)
@@ -20,6 +27,7 @@ export const MOLD_STEEL_CP = 460.0; // J/(kg·K)
  * - Rotation: 1116 RPM -> GF_OD = 75.0 G (Groover Ch. 11: 60–80 G), GF_ID = 61.8 G (>= 60 G)
  * - Pouring Temp: 1170 °C (Superheat 87 °C, ASM Vol. 15: 60–100 °C)
  * - Mold Preheat: 220 °C (ASM Vol. 15: 200–250 °C for zircon-washed H13 die)
+ * - Cooling Water Jacket Flow: 45 L/min nominal (yields 1.00× h_i baseline = 1500 W/m^2·K)
  */
 export const DEFAULT_INPUTS: ProcessInputs = {
   alloyId: 'C12200',
@@ -35,6 +43,7 @@ export const DEFAULT_INPUTS: ProcessInputs = {
   hHeadMm: 150,
   hInterfaceW: 1500,
   etaFurnace: 0.65,
+  coolingWaterFlowLpm: 45,
 };
 
 /** Groover Eq. 11.3: N = (30/pi) * sqrt(2 * g * GF / D_m) */
@@ -133,7 +142,7 @@ export function computeHCCProcess(inp: ProcessInputs): ComputedProcess {
   const centrifugalPressureKpa =
     (0.5 * (alloy.rhoLiquid * 1000) * omegaRadS ** 2 * (rOuterM ** 2 - rInnerM ** 2)) / 1000;
 
-  // 4. Directional Solidification (Chvorinov + Coated Die Interfacial Resistance)
+  // 4. Directional Solidification (Chvorinov + Coated Die Interfacial Resistance + Water-Spray Jacket)
   const superheatC = Math.max(0, inp.tPourC - alloy.tMelt);
   const aOuterCm2 = Math.PI * doCastCm * lenCm;
   const modulusCm = vCastCm3 / aOuterCm2;
@@ -142,6 +151,12 @@ export function computeHCCProcess(inp: ProcessInputs): ComputedProcess {
   const dTMold = Math.max(50, alloy.tMelt - inp.tMoldC);
   const rhoSolidKgM3 = alloy.rhoSolid * 1000;
 
+  const coolingWaterFlowLpm = Math.max(10, Math.min(120, inp.coolingWaterFlowLpm ?? NOMINAL_COOLING_FLOW_LPM));
+  // Forced-convection spray jacket exponent (at 45 L/min nominal, multiplier = 1.000 exactly)
+  const jacketFactor = Math.pow(coolingWaterFlowLpm / NOMINAL_COOLING_FLOW_LPM, 0.35);
+  const effectiveHInterfaceW = inp.hInterfaceW * jacketFactor;
+  const radialHeatFluxKwM2 = (effectiveHInterfaceW * dTMold) / 1000;
+
   // Semi-infinite steel mold conduction term (Chvorinov analytical B)
   const bBareSM2 =
     ((rhoSolidKgM3 * alloy.latentHeat) / dTMold) ** 2 *
@@ -149,10 +164,10 @@ export function computeHCCProcess(inp: ProcessInputs): ComputedProcess {
     (1 + ((alloy.cpLiquid * superheatC) / alloy.latentHeat) ** 2);
   const tCondS = bBareSM2 * modulusM ** 2;
 
-  // Refractory zircon wash interfacial thermal resistance term (Campbell / Poirier)
+  // Refractory zircon wash + water-spray jacket interfacial thermal resistance term (Campbell / Poirier)
   const tInterfS =
     (rhoSolidKgM3 * (alloy.latentHeat + alloy.cpLiquid * superheatC) * modulusM) /
-    (inp.hInterfaceW * dTMold);
+    (effectiveHInterfaceW * dTMold);
 
   const tSolidS = tCondS + tInterfS;
   const cmEffSPerCm2 = tSolidS / modulusCm ** 2;
@@ -294,6 +309,9 @@ export function computeHCCProcess(inp: ProcessInputs): ComputedProcess {
     rpmFor100GOd,
     centrifugalPressureKpa,
     superheatC,
+    coolingWaterFlowLpm,
+    effectiveHInterfaceW,
+    radialHeatFluxKwM2,
     aOuterCm2,
     modulusCm,
     tCondS,
@@ -332,5 +350,70 @@ export function computeHCCProcess(inp: ProcessInputs): ComputedProcess {
       qualityPct,
       oeePct,
     },
+  };
+}
+
+/**
+ * ASTM B88 Section 13 Hydrostatic Pressure Test Evaluator:
+ * - Barlow formula: P_rated = 2 * S * t / (D - 0.8 * t), with S = 41.37 MPa (6000 psi allowable stress for annealed C12200)
+ * - Standard ASTM B88 proof test pressure marker: 25.0 Bar (exceeds 250 psi minimum proof)
+ * - Low G-Factor (GF_ID < 60 G) introduces interdendritic porosity -> wall leaks above ~11 Bar
+ * - Excessive G-Factor (GF_OD > 100 G) introduces longitudinal hot-tearing cracks -> wall leaks above ~15 Bar
+ */
+export function evaluateHydrostaticTest(
+  inputs: ProcessInputs,
+  calc: ComputedProcess,
+  appliedBar: number
+): HydrostaticTestResult {
+  const sAllowableMpa = 41.37; // 6000 psi ASTM B88 annealed UNS C12200 copper
+  const astmRatedMpa = (2 * sAllowableMpa * inputs.tFinMm) / Math.max(1, inputs.doFinMm - 0.8 * inputs.tFinMm);
+  const astmRatedBar = astmRatedMpa * 10; // 1 MPa = 10 Bar (~41.1 Bar for 104.78 × 5.0 mm)
+  const astmProofBar = 25.0; // Standard factory proof test checkpoint
+
+  const hasPorosity = calc.gfId < 60 || calc.defects.coldShut;
+  const hasCrack = calc.gfOd > 100;
+
+  let leakThresholdBar: number | null = null;
+  let status: HydrostaticTestResult['status'] = 'PASS';
+  let leaking = false;
+  let effectiveBar = appliedBar;
+  let reason = `Tube cast at ${calc.gfOd.toFixed(1)} G (ID ${calc.gfId.toFixed(1)} G) holds ${appliedBar.toFixed(1)} Bar cleanly with zero wall seepage.`;
+
+  if (hasPorosity) {
+    // Porosity breach occurs between 10 and 12 Bar (scaled slightly by how far below 60 G)
+    leakThresholdBar = Math.max(10.0, Math.min(12.0, 10.0 + (calc.gfId / 60) * 2.0));
+    if (appliedBar > leakThresholdBar) {
+      leaking = true;
+      status = 'FAIL_POROSITY';
+      // Pressure collapses sharply once through-wall pores blow open
+      effectiveBar = Math.max(6.5, leakThresholdBar - (appliedBar - leakThresholdBar) * 0.14);
+      reason = `FAIL — Porosity Leakage: Low-G casting (${calc.gfId.toFixed(1)} G < 60 G) left gas/shrinkage voids that breached at ${leakThresholdBar.toFixed(1)} Bar.`;
+    } else {
+      reason = `Warning: Porous low-G tube (${calc.gfId.toFixed(1)} G) holding ${appliedBar.toFixed(1)} Bar — will leak above ${leakThresholdBar.toFixed(1)} Bar.`;
+    }
+  } else if (hasCrack) {
+    leakThresholdBar = 15.0;
+    if (appliedBar > leakThresholdBar) {
+      leaking = true;
+      status = 'FAIL_CRACK';
+      effectiveBar = Math.max(7.5, leakThresholdBar - (appliedBar - leakThresholdBar) * 0.16);
+      reason = `FAIL — Longitudinal Crack Leak: Excessive G-force (${calc.gfOd.toFixed(1)} G > 100 G) caused hot-tear seam breach at ${leakThresholdBar.toFixed(1)} Bar.`;
+    }
+  }
+
+  // Hoop stress sigma_h = (P_eff * D) / (2 * t)
+  const effectiveMpa = effectiveBar / 10;
+  const hoopStressMpa = (effectiveMpa * inputs.doFinMm) / (2 * Math.max(0.5, inputs.tFinMm));
+
+  return {
+    appliedBar,
+    effectiveBar,
+    astmProofBar,
+    astmRatedBar,
+    hoopStressMpa,
+    leakThresholdBar,
+    status,
+    leaking,
+    reason,
   };
 }
