@@ -322,9 +322,17 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     tagInspect(moldGroup, 'part_mold');
 
     // ===== 4. COPPER TUBE SHELL + INNER DROSS LAYER + REALISTIC POROSITY & HOT-TEAR FISSURES =====
+    const tubeShowcasePivot = new THREE.Group();
+    tubeShowcasePivot.position.set(0, MOLD_Y, 0);
+    scene.add(tubeShowcasePivot);
+
+    const showcaseSpot = new THREE.SpotLight(0xffe6cc, 0, 16, Math.PI / 3.0, 0.55, 1.35);
+    showcaseSpot.position.set(-3.0, 4.6, 4.6);
+    scene.add(showcaseSpot);
+    scene.add(showcaseSpot.target);
+
     const tubeGroup = new THREE.Group();
-    tubeGroup.position.set(0, MOLD_Y, 0);
-    scene.add(tubeGroup);
+    tubeShowcasePivot.add(tubeGroup);
 
     const copperOuterMat = new THREE.MeshStandardMaterial({
       color: 0xc86428,
@@ -668,17 +676,29 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     const applyTourCamera = (step: number) => {
       camGoal.active = true;
       if (step === 0) {
-        // Macro 1: Front-side angle into translucent mold mouth & retracting pouring launder
-        camGoal.pos.set(3.85, 1.82, 3.25);
-        camGoal.target.set(1.25, 0.8, 0);
+        // Tour 1/7: S1 Preheat — H13 steel mold & zircon wash overview
+        camGoal.pos.set(5.1, 3.2, 6.4);
+        camGoal.target.set(0.15, 0.72, 0);
       } else if (step === 1) {
-        // Macro 2: Close-up radial thermal solidification front (FLIR)
-        camGoal.pos.set(0.15, 1.48, 3.75);
-        camGoal.target.set(0, 0.72, 0);
+        // Tour 2/7: S2 Spin-Up — Mold accelerating on rollers & launder entering
+        camGoal.pos.set(4.3, 2.35, 5.15);
+        camGoal.target.set(0.85, 0.75, 0);
       } else if (step === 2) {
-        // Macro 3: Stage 6 CNC inner boring bar shaving 3.0 mm dross
-        camGoal.pos.set(-4.75, 1.32, 2.18);
-        camGoal.target.set(-2.25, 0.72, 0);
+        // Tour 3/7: S3 Pour — Front-side angle into translucent spinning mold mouth & retracting launder
+        camGoal.pos.set(3.85, 1.82, 3.3);
+        camGoal.target.set(1.15, 0.78, 0);
+      } else if (step === 3) {
+        // Tour 4/7: S4 Solidify (FLIR) — Radial thermal solidification front + water-spray jacket
+        camGoal.pos.set(0.2, 1.55, 3.9);
+        camGoal.target.set(0, 0.72, 0);
+      } else if (step === 4) {
+        // Tour 5/7: S5 Extract — Hydraulic push-out of solidified copper tube
+        camGoal.pos.set(-3.65, 2.05, 4.75);
+        camGoal.target.set(-1.35, 0.72, 0);
+      } else if (step === 5) {
+        // Tour 6/7: S6 ID Bore — CNC boring bar shaving 3.0 mm inner dross, then transitions to 3D Showcase Reveal
+        camGoal.pos.set(-4.9, 1.36, 2.28);
+        camGoal.target.set(-2.2, 0.72, 0);
       }
     };
 
@@ -689,13 +709,21 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       }
     };
 
-    // Orbit drag pauses the current glide without EVER aborting Auto Demo Tour
+    let isUserDragging = false;
+    let showcaseUserOverride = false;
+    // Orbit drag pauses non-tour glide without EVER aborting Auto Demo Tour
     const handleUserControlStart = () => {
+      isUserDragging = true;
+      showcaseUserOverride = true;
       if (propsRef.current.tourStep === null) {
         camGoal.active = false;
       }
     };
+    const handleUserControlEnd = () => {
+      isUserDragging = false;
+    };
     controls.addEventListener('start', handleUserControlStart);
+    controls.addEventListener('end', handleUserControlEnd);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
     // ===== POINTER RAYCASTING =====
@@ -733,7 +761,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     });
     ro.observe(container);
 
-    // ===== REUSABLE MACHINE STATE APPLIER (60fps Dual-Scissor Split-Screen + Slow-Mo + Transparent Pour Mold) =====
+    // ===== REUSABLE MACHINE STATE APPLIER (60fps Dual-Scissor Split-Screen + Transparent Pour + S6 Showcase Reveal) =====
     const tmpC1 = new THREE.Color();
     const tmpC2 = new THREE.Color();
     let spinAngleRef = 0;
@@ -741,7 +769,8 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     let spinAngleComp = 0;
     let simTimeSec = 0;
     let moldOpacity = 1.0;
-    let splitSlowMoTimer = 0;
+    let showcaseSpinY = 0;
+    let inShowcaseNow = false;
 
     const applyMachineState = (
       inp: ProcessInputs,
@@ -760,7 +789,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       tubeUpper.visible = !showCutaway;
       drossUpper.visible = !showCutaway;
 
-      // In Split-Screen mode, ensure molten copper is visibly inside the mold even if user opened Split from S1/S2
+      // In Split-Screen mode, if user opens split on S1/S2, preview S3 Pour immediately so both halves are active
       const effSt: CycleStageId = isSplit && (st === 'preheat' || st === 'spinup') ? 'pour' : st;
       const effP = isSplit && (st === 'preheat' || st === 'spinup') ? 0.65 : p;
 
@@ -772,7 +801,10 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       let pouringActive = false;
       let quenchActive = false;
       let boringActive = false;
+      let boringPhase: 'none' | 'cutting' | 'retracting' | 'showcase' = 'none';
       let boringTravel = 0;
+      let retractFrac = 0;
+      let showcaseFrac = 0;
       let ladleTilt = 0;
       let showTube = true;
 
@@ -809,15 +841,34 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         copperTempC = 85;
         moldTempC = inp.tMoldC;
         tubeExtractOffsetX = -3.2;
-        boringActive = true;
-        boringTravel = effP;
+        if (isSplit) {
+          // In Split-Screen, keep continuous horizontal comparison showing final clean vs defective tube!
+          boringActive = true;
+          boringPhase = 'cutting';
+          boringTravel = effP;
+        } else if (effP < 0.54) {
+          boringActive = true;
+          boringPhase = 'cutting';
+          boringTravel = effP / 0.54;
+        } else if (effP < 0.64) {
+          boringActive = true;
+          boringPhase = 'retracting';
+          boringTravel = 1.0;
+          retractFrac = (effP - 0.54) / 0.10;
+        } else {
+          // Cinematic 3D Finished Product Showcase Reveal!
+          boringActive = false;
+          boringPhase = 'showcase';
+          boringTravel = 1.0;
+          const rawK = Math.min(1, (effP - 0.64) / 0.18);
+          showcaseFrac = rawK * rawK * (3 - 2 * rawK); // Smoothstep
+        }
       }
 
       moldGroup.rotation.x = angle;
       rollerMeshes.forEach((r) => {
         r.rotation.x = -angle * 2.4;
       });
-      tubeGroup.rotation.x = effSt === 'boring' ? simSec * 2.2 : angle;
 
       carriageGroup.position.x = launderOffsetX;
       ladlePivot.rotation.z = ladleTilt;
@@ -825,12 +876,33 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       launderStream.visible = pouringActive;
       tipSplash.visible = pouringActive;
 
-      tubeGroup.visible = showTube;
+      tubeShowcasePivot.visible = showTube;
       if (showTube) {
         tubeGroup.scale.set(tubeFillFrac, 1, 1);
         const startX = -MOLD_LEN / 2 + 0.07;
         const curLen = (MOLD_LEN - 0.14) * tubeFillFrac;
-        tubeGroup.position.x = startX + curLen / 2 + tubeExtractOffsetX;
+        const baseX = startX + curLen / 2 + tubeExtractOffsetX;
+
+        if (boringPhase === 'showcase') {
+          // Glide cleanly away from machine exit, rise up, stand at an angled hero tilt (~56°), and turntable spin!
+          const px = THREE.MathUtils.lerp(baseX, -5.2, showcaseFrac);
+          const py = THREE.MathUtils.lerp(MOLD_Y, 1.42, showcaseFrac);
+          const pz = THREE.MathUtils.lerp(0, 1.65, showcaseFrac);
+          tubeShowcasePivot.position.set(px, py, pz);
+          tubeShowcasePivot.rotation.set(0, showcaseSpinY * showcaseFrac, 0.98 * showcaseFrac);
+          tubeGroup.rotation.set(0, 0, 0);
+
+          showcaseSpot.intensity = 28 * showcaseFrac;
+          showcaseSpot.position.set(px + 2.1, py + 3.2, pz + 3.0);
+          showcaseSpot.target.position.set(px, py, pz);
+        } else {
+          tubeShowcasePivot.position.set(baseX, MOLD_Y, 0);
+          tubeShowcasePivot.rotation.set(0, 0, 0);
+          tubeGroup.rotation.set(effSt === 'boring' ? simSec * 2.2 : angle, 0, 0);
+          showcaseSpot.intensity = 0;
+        }
+      } else {
+        showcaseSpot.intensity = 0;
       }
 
       // Stage 3 Transparent Mold (smoothly becomes crystal-clear translucent during S3 Pour!)
@@ -844,8 +916,8 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       moldZirconMat.opacity = isMoldGlass ? moldOpacity * 0.72 : 1.0;
       moldZirconMat.depthWrite = !isMoldGlass;
 
-      // Stage 6 Boring Bar
-      if (boringActive) {
+      // Stage 6 Boring Bar & Inner Dross Removal
+      if (boringPhase === 'cutting' && boringActive) {
         boringGroup.visible = true;
         boringGroup.position.x = -7.8 + boringTravel * 4.2;
         cutterHead.rotation.x += 12 * effDt;
@@ -871,6 +943,18 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
           );
         }
         pos.needsUpdate = true;
+      } else if (boringPhase === 'retracting') {
+        boringGroup.visible = true;
+        boringGroup.position.x = THREE.MathUtils.lerp(-3.6, -8.3, retractFrac);
+        drossLower.visible = false;
+        drossUpper.visible = false;
+        chipPoints.visible = false;
+      } else if (boringPhase === 'showcase') {
+        // Inner dross 100% removed, boring bar parked away for unobstructed hero showcase!
+        boringGroup.visible = false;
+        drossLower.visible = false;
+        drossUpper.visible = false;
+        chipPoints.visible = false;
       } else {
         boringGroup.visible = effSt === 'extract';
         boringGroup.position.x = -7.9;
@@ -908,7 +992,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         copperOuterMat.color.copy(tmpC1);
         copperOuterMat.emissive.copy(tmpC2);
         copperOuterMat.metalness = copperTempC > 1050 ? 0.28 : 0.86;
-        copperOuterMat.roughness = copperTempC > 1050 ? 0.24 : 0.28;
+        copperOuterMat.roughness = copperTempC > 1050 ? 0.24 : boringPhase === 'showcase' ? 0.22 : 0.28;
 
         if (copperTempC > 560) {
           drossInnerMat.color.copy(tmpC1).multiplyScalar(0.82);
@@ -948,7 +1032,8 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
       }
 
       // Live Defect 1: 3D Molten Teardrop Streaks + Deep Porosity Craters (GF_ID < 60 G)
-      const rainingNow = c.defects.raining && (effSt === 'pour' || (effSt === 'solidify' && effP < 0.78) || isSplit);
+      // During pour/solidify molten drops rain inside the mold; porosity craters persist cleanly on the finished defective tube!
+      const rainingNow = c.defects.raining && (effSt === 'pour' || (effSt === 'solidify' && effP < 0.82));
       rainMesh.visible = rainingNow;
       porosityGroup.visible = c.defects.raining && showTube;
       if (rainingNow) {
@@ -1022,22 +1107,46 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         }
       }
 
-      // Detect Split-Screen activation or comparison RPM change -> defect macro zoom + reset Slow-Mo!
+      // Detect Split-Screen activation or comparison RPM change -> focus nicely on cutaway without halting motion!
       if (splitMode !== lastSplitMode || (splitMode && compInputs.rpm !== lastCompRpm)) {
         lastSplitMode = splitMode;
         lastCompRpm = compInputs.rpm;
-        splitSlowMoTimer = 0;
         if (splitMode && compCalc.hasCriticalDefect) {
           camGoal.active = true;
-          camGoal.pos.set(0.65, 1.55, 3.55);
+          camGoal.pos.set(0.55, 1.62, 4.1);
           camGoal.target.set(0, 0.72, 0);
         }
       }
 
-      // Tour > Preset > Stage automatic camera glides
+      // S6 Post-Boring Cinematic 3D Product Showcase Reveal camera tracking
+      const isShowcaseActive = st === 'boring' && p >= 0.64 && !splitMode;
+      if (isShowcaseActive && !inShowcaseNow) {
+        inShowcaseNow = true;
+        showcaseSpinY = 0;
+        showcaseUserOverride = false;
+      } else if (!isShowcaseActive && inShowcaseNow) {
+        inShowcaseNow = false;
+        showcaseUserOverride = false;
+      }
+
+      if (isShowcaseActive) {
+        showcaseSpinY += effDt * 0.72;
+        if (!isUserDragging && (!showcaseUserOverride || tourStep !== null)) {
+          const orb = (p - 0.64) * 2.2;
+          camGoal.active = true;
+          camGoal.target.set(-5.2, 1.42, 1.65);
+          camGoal.pos.set(
+            -5.2 + Math.cos(orb + 0.65) * 4.35,
+            1.95,
+            1.65 + Math.sin(orb + 0.65) * 4.35
+          );
+        }
+      }
+
+      // Tour > Preset > Stage automatic camera glides (starts from S1!)
       if (tourStep !== lastTourStep) {
         lastTourStep = tourStep;
-        if (tourStep !== null && tourStep < 3) {
+        if (tourStep !== null && tourStep < 6) {
           applyTourCamera(tourStep);
         }
       } else if (preset !== lastPreset && tourStep === null) {
@@ -1056,12 +1165,12 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         tmpScaledGoal.copy(camGoal.target).add(tmpCamOffset);
         camera.position.lerp(tmpScaledGoal, 0.068);
         controls.target.lerp(camGoal.target, 0.068);
-        if (tourStep === null && camera.position.distanceTo(tmpScaledGoal) < 0.03) {
+        if (tourStep === null && !isShowcaseActive && camera.position.distanceTo(tmpScaledGoal) < 0.03) {
           camGoal.active = false;
         }
       }
 
-      const showCutaway = cut || preset === 'cutaway' || splitMode;
+      const showCutaway = splitMode ? true : cut;
       const spinFrac =
         st === 'preheat'
           ? 0.12
@@ -1073,24 +1182,10 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
                 ? 0.25
                 : 1.0;
 
-      // Progressive Slow-Motion curve for Split-Screen comparison defect (1.0 -> 0.18 -> 0.0 over ~4.2s)
-      let compSlowMo = 1.0;
-      if (splitMode && compCalc.hasCriticalDefect) {
-        if (!frozen) splitSlowMoTimer += rawDt;
-        if (splitSlowMoTimer < 1.3) {
-          compSlowMo = 1.0 - (splitSlowMoTimer / 1.3) * 0.75;
-        } else if (splitSlowMoTimer < 3.1) {
-          compSlowMo = 0.25 - ((splitSlowMoTimer - 1.3) / 1.8) * 0.18;
-        } else if (splitSlowMoTimer < 4.2) {
-          compSlowMo = Math.max(0, 0.07 * (1 - (splitSlowMoTimer - 3.1) / 1.1));
-        } else {
-          compSlowMo = 0;
-        }
-      }
-
+      // Continuous live motion in BOTH normal mode and Split-Screen (no halting!)
       spinAngleMain += (inp.rpm / 1116) * 14.0 * spinFrac * effDt;
-      spinAngleRef += (refInputs.rpm / 1116) * 14.0 * (splitMode ? 1.0 : spinFrac) * effDt;
-      spinAngleComp += (compInputs.rpm / 1116) * 14.0 * (splitMode ? 1.0 : spinFrac) * effDt * compSlowMo;
+      spinAngleRef += (refInputs.rpm / 1116) * 14.0 * spinFrac * effDt;
+      spinAngleComp += (compInputs.rpm / 1116) * 14.0 * spinFrac * effDt;
 
       controls.update();
 
@@ -1103,7 +1198,7 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         applyMachineState(inp, c, st, p, flir, showCutaway, spinAngleMain, simTimeSec, effDt, false);
         renderer.render(scene, camera);
       } else {
-        // Dual-scissor synchronized split-screen render (Golden Reference Left vs Slow-Mo Defect Right)
+        // Dual-scissor synchronized split-screen render (continuous normal run -> clear final defective casting!)
         const splitPx = Math.max(1, Math.min(w - 1, Math.round((splitPercent / 100) * w)));
         renderer.setScissorTest(true);
         renderer.setViewport(0, 0, w, h);
@@ -1113,9 +1208,9 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
         applyMachineState(refInputs, refCalc, st, p, flir, true, spinAngleRef, simTimeSec, effDt, true);
         renderer.render(scene, camera);
 
-        // RIGHT HALF: Comparison Run (defaults to 40 G Low -> progressive slow-motion Raining & porosity!)
+        // RIGHT HALF: Comparison Run (40 G Low or 130 G High — runs continuously to final defective tube!)
         renderer.setScissor(splitPx, 0, w - splitPx, h);
-        applyMachineState(compInputs, compCalc, st, p, flir, true, spinAngleComp, simTimeSec, effDt * compSlowMo, true);
+        applyMachineState(compInputs, compCalc, st, p, flir, true, spinAngleComp, simTimeSec, effDt, true);
         renderer.render(scene, camera);
 
         renderer.setScissorTest(false);
@@ -1127,6 +1222,8 @@ export const FactoryScene3D: React.FC<FactorySceneProps> = (props) => {
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      controls.removeEventListener('start', handleUserControlStart);
+      controls.removeEventListener('end', handleUserControlEnd);
       renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);

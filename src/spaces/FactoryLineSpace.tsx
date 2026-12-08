@@ -60,15 +60,18 @@ const STAGES: {
   { id: 'pour', num: 'S3', label: 'Pour', desc: 'De Lavaud launder retracts while pouring Cu', durationSec: 6.5, inspectKey: 'stage_s3' },
   { id: 'solidify', num: 'S4', label: 'Solidify', desc: 'OD → ID directional freeze + water spray jacket', durationSec: 7.5, inspectKey: 'stage_s4' },
   { id: 'extract', num: 'S5', label: 'Extract', desc: 'Spin-down + hydraulic push-out after 2.1% shrink', durationSec: 5.0, inspectKey: 'stage_s5' },
-  { id: 'boring', num: 'S6', label: 'ID Bore', desc: 'CNC boring bar shaves inner 3.0 mm dross skin', durationSec: 6.5, inspectKey: 'stage_s6' },
-  { id: 'hydro', num: 'S7', label: 'Hydro Test', desc: 'ASTM B88 hydrostatic water pressure inspection', durationSec: 6.5, inspectKey: 'stage_s7' },
+  { id: 'boring', num: 'S6', label: 'ID Bore', desc: 'CNC boring shaves 3.0 mm dross + 3D finished tube showcase', durationSec: 12.0, inspectKey: 'stage_s6' },
+  { id: 'hydro', num: 'S7', label: 'Hydro Test', desc: 'ASTM B88 hydrostatic water pressure inspection', durationSec: 8.5, inspectKey: 'stage_s7' },
 ];
 
 const TOUR_CAPTIONS = [
-  '1/4 · Retracting De Lavaud pouring launder feeding 1170 °C UNS C12200 copper into the spinning mold mouth',
-  '2/4 · FLIR Thermal close-up — OD → ID directional solidification driven by the external water-spray jacket',
-  '3/4 · Stage 6 CNC inner boring bar shaving the 3.0 mm low-density inner dross layer to ASTM B88 bore',
-  '4/4 · Final ASTM B88 Hydrostatic Pressure Test station — verifying zero porosity leakage under water pressure',
+  '1/7 · S1 Preheat — 0.5 mm refractory zircon coating baked inside the AISI H13 steel mold at 220 °C',
+  '2/7 · S2 Spin-Up — Mold accelerates on 4 drive rollers while the De Lavaud launder advances to the far end',
+  '3/7 · S3 Pour — Translucent spinning mold & retracting launder distributing 1170 °C UNS C12200 copper',
+  '4/7 · S4 Solidify (FLIR) — Directional OD → ID freezing driven by the 20-nozzle external water-spray jacket',
+  '5/7 · S5 Extract — Mold brakes to rest and the hydraulic ram pushes out the solidified tube after 2.1% shrink',
+  '6/7 · S6 ID Bore & 3D Showcase — CNC boring bar shaves inner 3.0 mm dross, then presents the finished tube',
+  '7/7 · S7 Hydrostatic Test — Clamping, filling & pressurizing from 0 Bar per ASTM B88 Section 13',
 ];
 
 export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
@@ -98,25 +101,26 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
     setZoomAction((prev) => ({ dir, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
-  // Feature 1: Live Split-Screen Curtain (Golden 75 G Left vs Comparison Run Right, defaults to 40 G Low!)
+  // Feature 1: Live Split-Screen Curtain (Golden 75 G Left vs Comparison Run Right — continuous run!)
   const [splitMode, setSplitMode] = useState<boolean>(false);
   const [splitPercent, setSplitPercent] = useState<number>(50);
   const [compRpm, setCompRpm] = useState<number>(() => Math.round(rpmForGfactor(40, DEFAULT_INPUTS.doFinMm + 2 * DEFAULT_INPUTS.allowOdMm)));
   const heroStageRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
-  // Feature 3: 1-Click Cinematic Auto Demo Tour (4 macro steps — stays active until Stop Tour is clicked!)
+  // Feature 3: 1-Click Cinematic Auto Demo Tour (starts at Stage 1 S1..S7 — stays active until Stop Tour is clicked!)
   const [tourStep, setTourStep] = useState<number | null>(null);
 
-  // Feature 4: Automated S7 Hydrostatic Pressure Test Sequence (Clamping -> Filling -> Pressurizing -> Hold/Leak)
+  // Feature 4: Automated S7 Hydrostatic Pressure Test Sequence (ALWAYS starts dry at 0 Bar until Run Test!)
   const [hydroTestRunning, setHydroTestRunning] = useState<boolean>(false);
   const [hydroTestPhase, setHydroTestPhase] = useState<HydroTestPhase>('idle');
-  const [hydroFillFraction, setHydroFillFraction] = useState<number>(1.0);
-  const [hydroLeakIntensity, setHydroLeakIntensity] = useState<number>(1.0);
+  const [hydroFillFraction, setHydroFillFraction] = useState<number>(0);
+  const [hydroLeakIntensity, setHydroLeakIntensity] = useState<number>(0);
   const hydroElapsedRef = useRef<number>(0);
 
   const currentStage = STAGES[stageIdx];
   const isHydroStage = currentStage.id === 'hydro';
+  const isS6Showcase = currentStage.id === 'boring' && stageProgress >= 0.62 && !splitMode;
 
   // Golden Reference (permanently locked at 75 G / 1116 RPM) & Comparison Run (adjustable, defaults to 40 G ~815 RPM)
   const refInputs = useMemo<ProcessInputs>(() => ({ ...inputs, rpm: Math.round(rpmForGfactor(75, calc.doCastMm)), dSpoutMm: 22 }), [inputs, calc.doCastMm]);
@@ -141,6 +145,16 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
   const stopAutoTour = useCallback(() => {
     setTourStep(null);
   }, []);
+
+  // Reset S7 Hydrostatic Station cleanly to pre-test 0 Bar dry state whenever entering S7 manually
+  const resetHydroPreTest = useCallback(() => {
+    hydroElapsedRef.current = 0;
+    setHydroTestRunning(false);
+    setHydroTestPhase('idle');
+    setHydroFillFraction(0);
+    setHydroLeakIntensity(0);
+    onHydroPressureChange(0);
+  }, [onHydroPressureChange]);
 
   const startHydroTest = useCallback(() => {
     setFrozen(false);
@@ -241,7 +255,7 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [hydroTestRunning, isHydroStage, liveHydroEval.leaking, hydroPressureBar]);
 
-  // Main cycle animation tick (auto-cycles S1..S6; paused when frozen or on S7 Hydro)
+  // Main cycle animation tick (auto-cycles S1..S6; when Auto Tour is active, advances tourStep cleanly 0..5 -> 6!)
   useEffect(() => {
     if (!playing || frozen || isHydroStage) return;
     let raf = 0;
@@ -253,8 +267,12 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
       setStageProgress((p) => {
         const next = p + (dt * speed) / STAGES[stageIdx].durationSec;
         if (next >= 1) {
-          // Cycle through S1..S6 seamlessly (keep S7 interactive on demand)
-          setStageIdx((s) => (s + 1) % 6);
+          if (tourStep !== null) {
+            setTourStep((t) => (t === null ? null : (t + 1) % 7));
+          } else {
+            // Cycle through S1..S6 seamlessly (keep S7 interactive on demand)
+            setStageIdx((s) => (s + 1) % 6);
+          }
           return 0;
         }
         return next;
@@ -262,57 +280,69 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, frozen, speed, stageIdx, isHydroStage]);
+  }, [playing, frozen, speed, stageIdx, isHydroStage, tourStep]);
 
-  // Auto Demo Tour 4-step choreography (loops smoothly until user clicks Stop Tour!)
+  // Auto Demo Tour 7-stage full factory choreography — ALWAYS starts from S1 Preheat!
   useEffect(() => {
     if (tourStep === null) return;
+    setSplitMode(false);
+    setStageIdx(tourStep);
+    setStageProgress(0);
+
     if (tourStep === 0) {
-      setSplitMode(false);
-      setStageIdx(2); // S3 Pour (translucent mold + front-side pour camera)
-      setStageProgress(0.32);
+      // S1 Preheat
       setFlirMode(false);
       setCutaway(true);
       setPlaying(true);
     } else if (tourStep === 1) {
-      setStageIdx(3); // S4 Solidify + Cooling Jacket (FLIR)
-      setStageProgress(0.38);
-      setFlirMode(true);
+      // S2 Spin-Up
+      setFlirMode(false);
       setCutaway(true);
       setPlaying(true);
     } else if (tourStep === 2) {
-      setStageIdx(5); // S6 CNC Boring Bar
-      setStageProgress(0.32);
+      // S3 Pour (translucent mold + front-side pour camera)
       setFlirMode(false);
       setCutaway(true);
       setPlaying(true);
     } else if (tourStep === 3) {
-      setStageIdx(6); // S7 Hydrostatic Pressure Test Station + animated Run Test!
+      // S4 Solidify + Cooling Jacket (FLIR)
+      setFlirMode(true);
+      setCutaway(true);
+      setPlaying(true);
+    } else if (tourStep === 4) {
+      // S5 Extract
+      setFlirMode(false);
+      setCutaway(true);
+      setPlaying(true);
+    } else if (tourStep === 5) {
+      // S6 CNC Boring Bar + Post-Boring 3D Product Showcase Reveal
+      setFlirMode(false);
+      setCutaway(true);
+      setPlaying(true);
+    } else if (tourStep === 6) {
+      // S7 Hydrostatic Pressure Test Station — starts from 0 Bar and runs animated sequence!
       setFlirMode(false);
       startHydroTest();
+      const timer = window.setTimeout(() => {
+        setTourStep((prev) => (prev === 6 ? 0 : prev));
+      }, 9200);
+      return () => window.clearTimeout(timer);
     }
-
-    const stepDurationMs = tourStep === 3 ? 8600 : 6000;
-    const timer = window.setTimeout(() => {
-      setTourStep((prev) => {
-        if (prev === null) return null;
-        return (prev + 1) % 4;
-      });
-    }, stepDurationMs);
-    return () => window.clearTimeout(timer);
   }, [tourStep, startHydroTest]);
 
   const toggleSplitMode = () => {
     setSplitMode((prev) => {
       const next = !prev;
       if (next) {
-        // Default right side immediately to 40 G Low (~815 RPM) so slow-mo Raining & porosity appear right away!
+        // Default right side to 40 G Low (~815 RPM) running continuously so final defective casting is clearly visible!
         setCompRpm(Math.round(rpmForGfactor(40, calc.doCastMm)));
         setSplitPercent(50);
         if (isHydroStage || stageIdx < 2) {
           setStageIdx(2);
-          setStageProgress(0.62);
+          setStageProgress(0.2);
         }
+        setPlaying(true);
+        setFrozen(false);
         setCutaway(true);
       }
       return next;
@@ -349,11 +379,12 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
   const jumpStage = (idx: number) => {
     if (idx === 6) {
       setSplitMode(false);
+      resetHydroPreTest();
     } else {
       setHydroTestRunning(false);
     }
     setStageIdx(idx);
-    setStageProgress(idx === 2 || idx === 3 || idx === 5 ? 0.35 : 0.08);
+    setStageProgress(idx === 2 || idx === 3 ? 0.25 : 0.05);
   };
 
   const activeDefectAlarm = isHydroStage
@@ -507,6 +538,17 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
             </div>
 
             <div className="hud-group">
+              {isS6Showcase && (
+                <button
+                  className={`glass-btn ${cutaway ? 'active' : ''}`}
+                  data-inspect="cutaway_view"
+                  onClick={() => setCutaway((c) => !c)}
+                  title="Toggle finished tube showcase between Full 360° Solid and Cutaway Interior view"
+                >
+                  <Scissors size={13} /> {cutaway ? 'Interior Cut' : 'Full Tube'}
+                </button>
+              )}
+
               <button
                 className={`glass-btn ${tourStep !== null ? 'active' : ''}`}
                 data-inspect="auto_tour"
@@ -693,6 +735,7 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
                     onClick={() => {
                       setFrozen(false);
                       setSplitMode(false);
+                      resetHydroPreTest();
                       setStageIdx(6);
                       setControlsOpen(false);
                     }}
@@ -897,7 +940,10 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
               </button>
               <button
                 className={`btn-sm ${hydroTubeMode === 'ref75' ? 'btn-active' : 'btn-subtle'}`}
-                onClick={() => onHydroTubeModeChange('ref75')}
+                onClick={() => {
+                  onHydroTubeModeChange('ref75');
+                  if (!hydroTestRunning) resetHydroPreTest();
+                }}
               >
                 Reference Tube (75 G)
               </button>
@@ -905,14 +951,17 @@ export const FactoryLineSpace: React.FC<FactoryLineSpaceProps> = ({
                 className={`btn-sm ${hydroTubeMode === 'comp40' ? 'btn-danger' : 'btn-subtle'}`}
                 onClick={() => {
                   onHydroTubeModeChange('comp40');
-                  if (!hydroTestRunning && hydroPressureBar < 16) onHydroPressureChange(25);
+                  if (!hydroTestRunning) resetHydroPreTest();
                 }}
               >
                 Comparison Tube (40 G Low)
               </button>
               <button
                 className={`btn-sm ${hydroTubeMode === 'live' ? 'btn-primary' : 'btn-subtle'}`}
-                onClick={() => onHydroTubeModeChange('live')}
+                onClick={() => {
+                  onHydroTubeModeChange('live');
+                  if (!hydroTestRunning) resetHydroPreTest();
+                }}
               >
                 Sync Live Run ({calc.gfOd.toFixed(0)} G)
               </button>

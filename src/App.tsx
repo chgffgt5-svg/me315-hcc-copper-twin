@@ -35,8 +35,8 @@ export const App: React.FC = () => {
     }
   });
 
-  // Hydrostatic Test Station state (shared live with Official Mill Test Report!)
-  const [hydroPressureBar, setHydroPressureBar] = useState<number>(25);
+  // Hydrostatic Test Station state (always starts at 0 Bar clean pre-test state!)
+  const [hydroPressureBar, setHydroPressureBar] = useState<number>(0);
   const [hydroTubeMode, setHydroTubeMode] = useState<HydroTubeMode>('comp40');
 
   // Modals & Popovers
